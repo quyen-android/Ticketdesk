@@ -13,6 +13,8 @@ v1_urlpatterns = [
     path("token/", include("apps.accounts.api.v1.token.urls")),
     path("users/", include("apps.accounts.api.v1.users.urls")),
     path("categories/", include("apps.tickets.api.v1.categories.urls")),
+    path("tickets/", include("apps.tickets.api.v1.tickets.urls")),
+    path("tickets/<uuid:ticket_pk>/comments/", include("apps.tickets.api.v1.comments.urls")),
 ]
 
 urlpatterns = [
@@ -20,9 +22,6 @@ urlpatterns = [
     path("api/v1/", include(v1_urlpatterns)),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
-    
-
-    path("tickets/", include("apps.tickets.urls")),
 ]
 
 if settings.DEBUG:
