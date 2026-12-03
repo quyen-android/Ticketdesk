@@ -1,0 +1,49 @@
+from rest_framework.permissions import SAFE_METHODS, BasePermission
+
+from apps.accounts.models import User
+
+
+class TicketAccessPermission(BasePermission):
+    """
+    - Manager: toàn quyền.
+    - Agent: đọc, cập nhật (PATCH), đóng (close) ticket được gán cho mình.
+    - Customer: tạo ticket, đọc, chỉnh sửa (PATCH) ticket của mình.
+    """
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+
+        user = request.user
+        if user.role == User.Role.MANAGER:
+            return True
+
+        if view.action in ["assign", "destroy"]:
+            return False
+
+        if view.action == "close" and user.role == User.Role.CUSTOMER:
+            return False
+
+        return True
+
+    def has_object_permission(self, request, view, obj):
+        user = request.user
+
+        if user.role == User.Role.MANAGER:
+            return True
+
+        if user.role == User.Role.AGENT:
+            if obj.assignee_id != user.id:
+                return False
+            return (
+                request.method in SAFE_METHODS
+                or request.method == "PATCH"
+                or view.action == "close"
+            )
+
+        if user.role == User.Role.CUSTOMER:
+            if obj.created_by_id != user.id:
+                return False
+            return request.method in SAFE_METHODS or request.method == "PATCH"
+
+        return False
