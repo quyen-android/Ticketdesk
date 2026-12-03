@@ -7,10 +7,12 @@ from rest_framework.routers import DefaultRouter
 
 
 router = DefaultRouter()
+from apps.tickets.api.v1.categories.views import CategoryViewSet
 
 v1_urlpatterns = [
     path("token/", include("apps.accounts.api.v1.token.urls")),
     path("users/", include("apps.accounts.api.v1.users.urls")),
+    path("categories/", include("apps.tickets.api.v1.categories.urls")),
 ]
 
 urlpatterns = [
