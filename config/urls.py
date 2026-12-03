@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     
 
+    path("tickets/", include("apps.tickets.urls")),
 ]
 
 if settings.DEBUG:
@@ -28,3 +29,5 @@ if settings.DEBUG:
     urlpatterns += [
         path("__debug__/", include(debug_toolbar.urls)),
     ]
+    urlpatterns = [path("__debug__/", include(debug_toolbar.urls))] + urlpatterns
+    
