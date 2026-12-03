@@ -5,9 +5,8 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
-
 router = DefaultRouter()
-from apps.tickets.api.v1.categories.views import CategoryViewSet
+
 
 v1_urlpatterns = [
     path("token/", include("apps.accounts.api.v1.token.urls")),
