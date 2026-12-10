@@ -1,15 +1,25 @@
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import APIException
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.accounts.models import User
 from apps.tickets.models import Ticket
-from apps.tickets.services import TicketStateError, assign_ticket, close_ticket
+from apps.tickets.services import TicketStateError, assign_ticket, close_ticket, resolve_ticket
 
 from .permissions import TicketAccessPermission
 from .serializers import AssignTicketSerializer, TicketSerializer
+
+
+class TicketClosedConflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = {
+        "detail": "Ticket đã đóng, không thể chỉnh sửa.",
+        "code": "ticket_closed",
+    }
+    default_code = "ticket_closed"
 
 
 class TicketViewSet(viewsets.ModelViewSet):
@@ -32,6 +42,11 @@ class TicketViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
+    def perform_update(self, serializer):
+        if serializer.instance.status == Ticket.Status.CLOSED:
+            raise TicketClosedConflict()
+        serializer.save()
+
     @extend_schema(request=AssignTicketSerializer, responses={200: TicketSerializer})
     @action(detail=True, methods=["post"])
     def assign(self, request, pk=None):
@@ -46,6 +61,20 @@ class TicketViewSet(viewsets.ModelViewSet):
         except TicketStateError as exc:
             return Response(
                 {"detail": str(exc), "code": "ticket_closed"},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(self.get_serializer(ticket).data)
+
+    @extend_schema(request=None, responses={200: TicketSerializer})
+    @action(detail=True, methods=["post"])
+    def resolve(self, request, pk=None):
+        """Đánh dấu ticket đã xử lý (Manager hoặc Agent đang phụ trách)."""
+        ticket = self.get_object()
+        try:
+            ticket = resolve_ticket(ticket.pk)
+        except TicketStateError as exc:
+            return Response(
+                {"detail": str(exc), "code": "ticket_state_conflict"},
                 status=status.HTTP_409_CONFLICT,
             )
         return Response(self.get_serializer(ticket).data)

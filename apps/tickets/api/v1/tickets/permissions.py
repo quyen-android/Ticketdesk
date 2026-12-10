@@ -6,7 +6,8 @@ from apps.accounts.models import User
 class TicketAccessPermission(BasePermission):
     """
     - Manager: toàn quyền.
-    - Agent: đọc, cập nhật (PATCH), đóng (close) ticket được gán cho mình.
+    - Agent: đọc, cập nhật (PATCH), đánh dấu đã xử lý (resolve), đóng (close)
+      ticket được gán cho mình.
     - Customer: tạo ticket, đọc, chỉnh sửa (PATCH) ticket của mình.
     """
 
@@ -21,7 +22,7 @@ class TicketAccessPermission(BasePermission):
         if view.action in ["assign", "destroy"]:
             return False
 
-        if view.action == "close" and user.role == User.Role.CUSTOMER:
+        if view.action in ["close", "resolve"] and user.role == User.Role.CUSTOMER:
             return False
 
         return True
@@ -38,7 +39,7 @@ class TicketAccessPermission(BasePermission):
             return (
                 request.method in SAFE_METHODS
                 or request.method == "PATCH"
-                or view.action == "close"
+                or view.action in ["close", "resolve"]
             )
 
         if user.role == User.Role.CUSTOMER:

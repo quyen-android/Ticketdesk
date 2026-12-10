@@ -25,6 +25,18 @@ def assign_ticket(ticket_id: UUID, agent: User) -> Ticket:
 
 
 @transaction.atomic
+def resolve_ticket(ticket_id: UUID) -> Ticket:
+    ticket = Ticket.objects.select_for_update().get(pk=ticket_id)
+    if ticket.status == Ticket.Status.CLOSED:
+        raise TicketStateError("Không thể đánh dấu đã xử lý cho ticket đã đóng.")
+    if ticket.status == Ticket.Status.RESOLVED:
+        raise TicketStateError("Ticket này đã ở trạng thái đã xử lý.")
+    ticket.status = Ticket.Status.RESOLVED
+    ticket.save(update_fields=["status", "updated_at"])
+    return ticket
+
+
+@transaction.atomic
 def close_ticket(ticket_id: UUID) -> Ticket:
     ticket = Ticket.objects.select_for_update().get(pk=ticket_id)
     if ticket.status == Ticket.Status.CLOSED:

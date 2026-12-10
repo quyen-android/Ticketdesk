@@ -11,7 +11,10 @@ from .serializers import CommentSerializer
 
 class TicketClosedConflict(APIException):
     status_code = status.HTTP_409_CONFLICT
-    default_detail = "Ticket đã đóng, không thể bình luận thêm."
+    default_detail = {
+        "detail": "Ticket đã đóng, không thể bình luận thêm.",
+        "code": "ticket_closed",
+    }
     default_code = "ticket_closed"
 
 

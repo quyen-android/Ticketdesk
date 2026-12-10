@@ -17,7 +17,7 @@ class UserViewSet(viewsets.ReadOnlyModelViewSet):
         # Chỉ Manager mới xem được toàn bộ danh sách user; các vai trò khác chỉ thấy chính mình
         if user.role == User.Role.MANAGER:
             return User.objects.all().order_by("id")
-        return User.objects.filter(pk=user.pk)
+        return User.objects.filter(pk=user.pk).order_by("id")
 
     @action(detail=False, methods=["get", "patch"], url_path="me")
     def me(self, request):

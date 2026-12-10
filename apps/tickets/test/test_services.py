@@ -2,7 +2,7 @@ import pytest
 
 from apps.accounts.models import User
 from apps.tickets.models import Ticket
-from apps.tickets.services import TicketStateError, assign_ticket, close_ticket
+from apps.tickets.services import TicketStateError, assign_ticket, close_ticket, resolve_ticket
 
 from .factories import TicketFactory, UserFactory
 
@@ -50,3 +50,22 @@ def test_close_already_closed_ticket_raises_error():
     # Act & Assert
     with pytest.raises(TicketStateError):
         close_ticket(ticket.pk)
+
+
+def test_resolve_ticket_sets_status_resolved():
+    ticket = TicketFactory(status=Ticket.Status.IN_PROGRESS)
+
+    resolved = resolve_ticket(ticket.pk)
+
+    assert resolved.status == Ticket.Status.RESOLVED
+
+
+def test_resolve_closed_or_resolved_ticket_raises_error():
+    closed_ticket = TicketFactory(status=Ticket.Status.CLOSED)
+    resolved_ticket = TicketFactory(status=Ticket.Status.RESOLVED)
+
+    with pytest.raises(TicketStateError):
+        resolve_ticket(closed_ticket.pk)
+
+    with pytest.raises(TicketStateError):
+        resolve_ticket(resolved_ticket.pk)
