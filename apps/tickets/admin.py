@@ -1,5 +1,6 @@
 from django.contrib import admin
-from apps.tickets.models import Category, Comment, Ticket
+
+from apps.tickets.models import Attachment, Category, Comment, Ticket, TicketExport
 
 
 @admin.register(Ticket)
@@ -12,3 +13,5 @@ class TicketAdmin(admin.ModelAdmin):
 
 admin.site.register(Category)
 admin.site.register(Comment)
+admin.site.register(Attachment)
+admin.site.register(TicketExport)

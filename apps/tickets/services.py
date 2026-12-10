@@ -4,8 +4,8 @@ from django.db import transaction
 
 from apps.accounts.models import User
 
-from .models import Ticket
-from .tasks import notify_status_changed
+from .models import Ticket, TicketExport
+from .tasks import export_tickets_excel, notify_status_changed
 
 
 class TicketStateError(Exception):
@@ -53,3 +53,15 @@ def close_ticket(ticket_id: UUID) -> Ticket:
     ticket.save(update_fields=["status", "updated_at"])
     _notify_status_changed_on_commit(ticket.pk)
     return ticket
+
+
+@transaction.atomic
+def request_tickets_export(user: User, filters: dict | None = None) -> TicketExport:
+    """Tạo yêu cầu xuất Excel và đẩy task sang Celery sau khi commit DB."""
+    export_job = TicketExport.objects.create(
+        requested_by=user,
+        filters=filters or {},
+    )
+    export_id = str(export_job.pk)
+    transaction.on_commit(lambda: export_tickets_excel.delay(export_id))
+    return export_job

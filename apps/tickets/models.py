@@ -1,6 +1,10 @@
 import uuid
+
 from django.conf import settings
+from django.core.validators import FileExtensionValidator
 from django.db import models
+
+ALLOWED_ATTACHMENT_EXTENSIONS = ["png", "jpg", "jpeg", "pdf", "docx"]
 
 
 class Category(models.Model):
@@ -89,8 +93,18 @@ class Attachment(models.Model):
     ticket = models.ForeignKey(
         Ticket, on_delete=models.CASCADE, related_name="attachments"
     )
-
-    url = models.CharField(max_length=255)
+    file = models.FileField(
+        upload_to="attachments/%Y/%m/",
+        validators=[FileExtensionValidator(ALLOWED_ATTACHMENT_EXTENSIONS)],
+        default="",
+    )
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="uploaded_attachments",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -98,3 +112,33 @@ class Attachment(models.Model):
 
     def __str__(self) -> str:
         return f"Attachment for #{str(self.ticket_id)[:8]}"
+
+
+class TicketExport(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Đang chờ"
+        PROCESSING = "processing", "Đang xử lý"
+        COMPLETED = "completed", "Hoàn thành"
+        FAILED = "failed", "Thất bại"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="ticket_exports",
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
+    filters = models.JSONField(default=dict, blank=True)
+    file = models.FileField(upload_to="exports/%Y/%m/", null=True, blank=True)
+    row_count = models.PositiveIntegerField(default=0)
+    error_message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Export #{str(self.id)[:8]} ({self.status})"
