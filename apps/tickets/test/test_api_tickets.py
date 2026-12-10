@@ -89,3 +89,52 @@ def test_assigned_agent_can_close_ticket(api):
     resp = api.post(f"/api/v1/tickets/{ticket.pk}/close/")
     assert resp.status_code == 200
     assert resp.data["status"] == Ticket.Status.CLOSED
+
+
+def test_assigned_agent_can_resolve_ticket_and_customer_cannot(api):
+    customer = UserFactory(role=User.Role.CUSTOMER)
+    agent = UserFactory(role=User.Role.AGENT)
+    ticket = TicketFactory(created_by=customer, assignee=agent, status=Ticket.Status.IN_PROGRESS)
+
+    api.force_authenticate(customer)
+    assert api.post(f"/api/v1/tickets/{ticket.pk}/resolve/").status_code == 403
+
+    api.force_authenticate(agent)
+    resp = api.post(f"/api/v1/tickets/{ticket.pk}/resolve/")
+    assert resp.status_code == 200
+    assert resp.data["status"] == Ticket.Status.RESOLVED
+
+    # Gọi resolve lần nữa trả về 409
+    dup_resp = api.post(f"/api/v1/tickets/{ticket.pk}/resolve/")
+    assert dup_resp.status_code == 409
+    assert dup_resp.data["code"] == "ticket_state_conflict"
+
+
+def test_cannot_patch_closed_ticket(api):
+    customer = UserFactory(role=User.Role.CUSTOMER)
+    ticket = TicketFactory(created_by=customer, status=Ticket.Status.CLOSED)
+    api.force_authenticate(customer)
+
+    resp = api.patch(f"/api/v1/tickets/{ticket.pk}/", {"title": "Tiêu đề mới sau khi đóng"})
+
+    assert resp.status_code == 409
+    assert resp.data["code"] == "ticket_closed"
+
+
+def test_ticket_stats_dashboard_view(client):
+    customer = UserFactory(role=User.Role.CUSTOMER)
+    agent = UserFactory(role=User.Role.AGENT)
+    TicketFactory(
+        created_by=customer,
+        assignee=agent,
+        priority=Ticket.Priority.HIGH,
+        category=None,
+    )
+
+    client.force_login(customer)
+    assert client.get("/desk/stats/").status_code == 403
+
+    client.force_login(agent)
+    resp = client.get("/desk/stats/")
+    assert resp.status_code == 200
+    assert "Chưa phân loại" in resp.content.decode("utf-8")
