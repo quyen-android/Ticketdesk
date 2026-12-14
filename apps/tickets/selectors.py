@@ -1,6 +1,17 @@
 from django.db.models import Count, Q
 from apps.accounts.models import User
-from apps.tickets.models import Ticket
+from apps.tickets.models import Attachment, Ticket
+
+
+def get_ticket_attachments(ticket: Ticket):
+    """Tất cả tệp của ticket: tệp gắn lúc tạo + tệp gắn trong các bình luận."""
+    return (
+        Attachment.objects.filter(
+            Q(ticket_link__ticket=ticket) | Q(comment_link__comment__ticket=ticket)
+        )
+        .select_related("uploaded_by", "ticket_link", "comment_link")
+        .order_by("-created_at")
+    )
 
 
 def get_ticket_statistics() -> dict:

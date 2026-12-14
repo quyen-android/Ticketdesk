@@ -222,9 +222,9 @@ LOGGING = {
 
 AUTH_USER_MODEL = "accounts.User"
 
-# LOGIN_URL = "accounts:login"
-# LOGIN_REDIRECT_URL = "tickets:list"
-# LOGOUT_REDIRECT_URL = "accounts:login"
+LOGIN_URL = "tickets:login"
+LOGIN_REDIRECT_URL = "tickets:workbench"
+LOGOUT_REDIRECT_URL = "tickets:login"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [

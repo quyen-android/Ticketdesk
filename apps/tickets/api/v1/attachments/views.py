@@ -6,6 +6,8 @@ from rest_framework.permissions import IsAuthenticated
 
 from apps.accounts.models import User
 from apps.tickets.models import Attachment, Ticket
+from apps.tickets.selectors import get_ticket_attachments
+from apps.tickets.services import add_ticket_attachment
 
 from .serializers import AttachmentSerializer
 
@@ -44,17 +46,15 @@ class AttachmentViewSet(
 
     def get_queryset(self):
         ticket = self.get_ticket()
-        return (
-            Attachment.objects.filter(ticket=ticket)
-            .select_related("uploaded_by")
-            .order_by("-created_at")
-        )
+        return get_ticket_attachments(ticket)
 
     def perform_create(self, serializer):
         ticket = self.get_ticket()
         if ticket.status == Ticket.Status.CLOSED:
             raise TicketClosedAttachmentConflict()
-        serializer.save(ticket=ticket, uploaded_by=self.request.user)
+        serializer.instance = add_ticket_attachment(
+            ticket, self.request.user, serializer.validated_data["file"]
+        )
 
     def perform_destroy(self, instance: Attachment):
         ticket = self.get_ticket()

@@ -8,7 +8,7 @@ class TicketAccessPermission(BasePermission):
     - Manager: toàn quyền.
     - Agent: đọc, cập nhật (PATCH), đánh dấu đã xử lý (resolve), đóng (close)
       ticket được gán cho mình.
-    - Customer: tạo ticket, đọc, chỉnh sửa (PATCH) ticket của mình.
+    - Customer: tạo ticket (chỉ Customer), đọc, chỉnh sửa (PATCH) ticket của mình.
     """
 
     def has_permission(self, request, view):
@@ -16,6 +16,9 @@ class TicketAccessPermission(BasePermission):
             return False
 
         user = request.user
+        if view.action == "create" and user.role != User.Role.CUSTOMER:
+            return False
+
         if user.role == User.Role.MANAGER:
             return True
 

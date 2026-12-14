@@ -4,7 +4,14 @@ from django.db import transaction
 
 from apps.accounts.models import User
 
-from .models import Ticket, TicketExport
+from .models import (
+    Attachment,
+    Comment,
+    CommentAttachment,
+    Ticket,
+    TicketAttachment,
+    TicketExport,
+)
 from .tasks import export_tickets_excel, notify_status_changed
 
 
@@ -53,6 +60,38 @@ def close_ticket(ticket_id: UUID) -> Ticket:
     ticket.save(update_fields=["status", "updated_at"])
     _notify_status_changed_on_commit(ticket.pk)
     return ticket
+
+
+@transaction.atomic
+def add_ticket_attachment(ticket: Ticket, user: User, file) -> Attachment:
+    """Lưu tệp vào bảng Attachment rồi nối với ticket qua bảng TicketAttachment."""
+    attachment = Attachment.objects.create(file=file, uploaded_by=user)
+    TicketAttachment.objects.create(ticket=ticket, attachment=attachment)
+    return attachment
+
+
+@transaction.atomic
+def post_comment(ticket: Ticket, author: User, content: str, files=None) -> Comment:
+    """
+    Tạo bình luận (kèm tệp đính kèm nối qua CommentAttachment).
+
+    Vòng lặp trạng thái: khách hàng trả lời khi ticket đang ở 'Đã xử lý'
+    thì ticket quay lại 'Đang xử lý' để nhân viên tiếp tục xử lý.
+    """
+    locked = Ticket.objects.select_for_update().get(pk=ticket.pk)
+    if locked.status == Ticket.Status.CLOSED:
+        raise TicketStateError("Ticket đã đóng, không thể bình luận thêm.")
+
+    comment = Comment.objects.create(ticket=locked, author=author, content=content)
+    for file in files or []:
+        attachment = Attachment.objects.create(file=file, uploaded_by=author)
+        CommentAttachment.objects.create(comment=comment, attachment=attachment)
+
+    if locked.status == Ticket.Status.RESOLVED and author.role == User.Role.CUSTOMER:
+        locked.status = Ticket.Status.IN_PROGRESS
+        locked.save(update_fields=["status", "updated_at"])
+        _notify_status_changed_on_commit(locked.pk)
+    return comment
 
 
 @transaction.atomic

@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TicketDesk — HTMX Workbench</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <style>
+    body {
+      background-color: #f4f6f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    .navbar-custom {
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    }
+    .panel-card {
+      border: none;
+      border-radius: 14px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+    }
+    .ticket-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      transition: box-shadow 0.15s ease;
+    }
+    .ticket-card:hover {
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07);
+    }
+    .htmx-indicator {
+      display: none;
+    }
+    .htmx-request .htmx-indicator,
+    .htmx-request.htmx-indicator {
+      display: inline-block;
+    }
+    .chat-box {
+      max-height: 340px;
+      overflow-y: auto;
+      background-color: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 1rem;
+    }
+    .chat-bubble {
+      max-width: 78%;
+      border-radius: 14px;
+      padding: 0.65rem 0.9rem;
+      font-size: 0.9rem;
+    }
+    .chat-bubble-customer {
+      background-color: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-bottom-left-radius: 4px;
+    }
+    .chat-bubble-staff {
+      background-color: #dbeafe;
+      border: 1px solid #93c5fd;
+      border-bottom-right-radius: 4px;
+    }
+  </style>
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <nav class="navbar navbar-expand-lg navbar-dark navbar-custom mb-4 py-3 shadow-sm">
+    <div class="container">
+      <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{% url 'tickets:workbench' %}">
+        <i class="bi bi-ticket-detailed-fill text-info"></i>
+        <span>TicketDesk HTMX</span>
+      </a>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        {% if is_manager %}
+        <a href="{% url 'tickets:stats' %}" class="btn btn-outline-info btn-sm rounded-pill px-3">
+          <i class="bi bi-bar-chart-fill me-1"></i> Dashboard Thống kê (Admin)
+        </a>
+        <a href="{% url 'admin:index' %}" class="btn btn-outline-light btn-sm rounded-pill px-3">
+          <i class="bi bi-gear me-1"></i> Quản trị Admin
+        </a>
+        {% endif %}
+        <span class="text-light small ms-2">
+          <i class="bi bi-person-circle me-1"></i> {{ user.username }}
+          <span class="badge bg-info text-dark ms-1">{{ user.get_role_display }}</span>
+        </span>
+        <form method="post" action="{% url 'tickets:logout' %}" class="d-inline ms-1">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-outline-warning rounded-pill px-3">
+            <i class="bi bi-box-arrow-right"></i> Thoát
+          </button>
+        </form>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container pb-5">
+    <div class="row g-4">
+      <!-- Cột chính: Danh sách Ticket, Tạo mới (Nhân viên / Khách hàng), Gán ticket (Admin) -->
+      <div class="{% if is_manager %}col-lg-8{% else %}col-12{% endif %}">
+        <div class="card panel-card mb-3">
+          <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h5 class="fw-bold mb-0">
+                  <i class="bi bi-inbox-fill text-primary me-2"></i>Danh sách Ticket
+                </h5>
+                <div class="text-muted small">
+                  {% if is_manager %}
+                    Chế độ Quản trị (Admin): Gán ticket cho nhân viên, theo dõi chi tiết và xuất báo cáo Excel.
+                  {% elif user.role == "agent" %}
+                    Chế độ Nhân viên hỗ trợ: Tạo ticket, xem chi tiết, trao đổi &amp; đính kèm file xử lý.
+                  {% else %}
+                    Chế độ Khách hàng: Tạo ticket, xem chi tiết, trao đổi &amp; đính kèm file hỗ trợ.
+                  {% endif %}
+                </div>
+              </div>
+
+              {% if not is_manager %}
+              <button
+                class="btn btn-primary btn-sm rounded-pill px-3"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#createTicketCollapse"
+              >
+                <i class="bi bi-plus-lg me-1"></i> Tạo mới Ticket
+              </button>
+              {% endif %}
+            </div>
+
+            <!-- Form Tạo mới Ticket (có đính kèm file; chỉ hiển thị cho Khách hàng & Nhân viên) -->
+            {% if not is_manager %}
+            <div class="collapse mb-3" id="createTicketCollapse">
+              <form id="createTicketForm" class="p-3 bg-light rounded-3 border">
+                <div id="createTicketFeedback" class="mb-2"></div>
+                <div class="row g-2">
+                  <div class="col-md-6">
+                    <label class="form-label small fw-semibold mb-1">Tiêu đề *</label>
+                    <input type="text" name="title" class="form-control form-control-sm" placeholder="VD: Không kết nối được VPN công ty" required minlength="5">
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Mức ưu tiên</label>
+                    <select name="priority" class="form-select form-select-sm">
+                      {% for value, label in priority_choices %}
+                        <option value="{{ value }}" {% if value == 2 %}selected{% endif %}>{{ label }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Danh mục</label>
+                    <select name="category" class="form-select form-select-sm">
+                      <option value="">-- Không chọn --</option>
+                      {% for cat in categories %}
+                        <option value="{{ cat.pk }}">{{ cat.name }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label small fw-semibold mb-1">Mô tả chi tiết *</label>
+                    <textarea name="description" rows="2" class="form-control form-control-sm" placeholder="Mô tả chi tiết sự cố..." required></textarea>
+                  </div>
+                  <div class="col-md-8">
+                    <label class="form-label small fw-semibold mb-1">
+                      Tệp đính kèm lúc tạo <span class="text-muted fw-normal">({{ allowed_extensions }}, tối đa 5 MB)</span>
+                    </label>
+                    <input type="file" name="files" id="createTicketFiles" class="form-control form-control-sm" multiple>
+                  </div>
+                  <div class="col-md-4 d-flex align-items-end justify-content-end">
+                    <button type="submit" id="createTicketSubmitBtn" class="btn btn-success btn-sm px-3 w-100">
+                      <i class="bi bi-check2 me-1"></i> Tạo Ticket
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+            {% endif %}
+
+            <!-- Thanh lọc live bằng HTMX -->
+            <form
+              hx-get="{% url 'tickets:ticket_list_partial' %}"
+              hx-target="#ticket-list-container"
+              hx-trigger="change, keyup changed delay:300ms from:input[name='q']"
+              hx-indicator="#ticket-search-spinner"
+              class="row g-2 align-items-center"
+            >
+              <div class="col-md-5">
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                  <input type="search" name="q" class="form-control" placeholder="Tìm theo tiêu đề hoặc mô tả...">
+                </div>
+              </div>
+              <div class="col-md-3">
+                <select name="status" class="form-select form-select-sm">
+                  <option value="">Tất cả trạng thái</option>
+                  {% for value, label in status_choices %}
+                    <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-3">
+                <select name="priority" class="form-select form-select-sm">
+                  <option value="">Tất cả ưu tiên</option>
+                  {% for value, label in priority_choices %}
+                    <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-1 text-end">
+                <span id="ticket-search-spinner" class="htmx-indicator spinner-border spinner-border-sm text-primary"></span>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div id="ticket-list-container">
+          {% include "tickets/partials/ticket_list.html" %}
+        </div>
+      </div>
+
+      <!-- Cột phải: Xuất báo cáo Excel chạy nền (CHỈ hiển thị cho Admin / Manager, Nhân viên không có) -->
+      {% if is_manager %}
+      <div class="col-lg-4">
+        <div class="card panel-card mb-3">
+          <div class="card-header bg-white border-0 pt-3 pb-0">
+            <h6 class="fw-bold mb-1">
+              <i class="bi bi-file-earmark-excel-fill text-success me-2"></i>Xuất báo cáo Excel (Admin)
+            </h6>
+            <p class="text-muted small mb-0">
+              Chạy nền qua Celery Worker, tự làm mới mỗi 2 giây cho đến khi sẵn sàng tải.
+            </p>
+          </div>
+          <div class="card-body">
+            <form
+              hx-post="{% url 'tickets:export_create' %}"
+              hx-target="#export-list-wrapper"
+              hx-swap="outerHTML"
+              hx-indicator="#export-spinner"
+              class="vstack gap-2"
+            >
+              <div>
+                <label class="form-label small fw-semibold mb-1">Lọc trạng thái</label>
+                <select name="status" class="form-select form-select-sm">
+                  <option value="">Tất cả trạng thái</option>
+                  {% for value, label in status_choices %}
+                    <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div>
+                <label class="form-label small fw-semibold mb-1">Lọc mức ưu tiên</label>
+                <select name="priority" class="form-select form-select-sm">
+                  <option value="">Tất cả mức ưu tiên</option>
+                  {% for value, label in priority_choices %}
+                    <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div>
+                <label class="form-label small fw-semibold mb-1">Lọc danh mục</label>
+                <select name="category" class="form-select form-select-sm">
+                  <option value="">Tất cả danh mục</option>
+                  {% for cat in categories %}
+                    <option value="{{ cat.pk }}">{{ cat.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <button type="submit" class="btn btn-success btn-sm fw-semibold mt-1">
+                <span id="export-spinner" class="htmx-indicator spinner-border spinner-border-sm me-1"></span>
+                <i class="bi bi-cloud-arrow-down me-1"></i> Xuất Excel (.xlsx)
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card panel-card">
+          <div class="card-header bg-white border-0 pt-3 pb-2 d-flex justify-content-between align-items-center">
+            <h6 class="fw-bold mb-0">Lịch sử xuất gần đây</h6>
+            <button
+              type="button"
+              class="btn btn-light btn-sm border"
+              hx-get="{% url 'tickets:export_list' %}"
+              hx-target="#export-list-wrapper"
+              hx-swap="outerHTML"
+              title="Làm mới danh sách"
+            >
+              <i class="bi bi-arrow-clockwise"></i>
+            </button>
+          </div>
+          <div class="card-body pt-0">
+            {% include "tickets/partials/export_list.html" %}
+          </div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </main>
+
+  <!-- Modal Chi tiết Ticket + Bình luận 2 phía (Khách hàng vs Nhân viên) & Đính kèm file -->
+  <div class="modal fade" id="ticketDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <div class="modal-header bg-dark text-white">
+          <div>
+            <h6 class="modal-title fw-bold mb-0" id="detailModalTitle">Chi tiết Ticket</h6>
+            <div class="small text-info font-monospace" id="detailModalId"></div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="detailLoading" class="text-center py-4 text-muted">
+            <div class="spinner-border spinner-border-sm me-2"></div>Đang tải chi tiết ticket...
+          </div>
+
+          <div id="detailContent" class="d-none">
+            <!-- Thông tin chi tiết ticket -->
+            <div class="p-3 bg-light rounded-3 border mb-3">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="d-flex gap-2">
+                  <span id="detailStatusBadge" class="badge"></span>
+                  <span id="detailPriorityBadge" class="badge"></span>
+                </div>
+                <span class="small text-muted" id="detailTimestamps"></span>
+              </div>
+              <p class="mb-2 text-dark" id="detailDescription" style="white-space: pre-line;"></p>
+              <div class="d-flex flex-wrap gap-3 small text-muted pt-2 border-top">
+                <span><i class="bi bi-person me-1"></i>Người tạo: <strong id="detailCreator"></strong></span>
+                <span><i class="bi bi-headset me-1"></i>Phụ trách: <strong id="detailAssignee"></strong></span>
+              </div>
+            </div>
+
+            <!-- Danh sách tệp đính kèm của Ticket -->
+            <div class="mb-3">
+              <h6 class="fw-bold small text-uppercase text-muted mb-2">
+                <i class="bi bi-paperclip me-1"></i>Tệp đính kèm (<span id="detailAttachmentCount">0</span>)
+              </h6>
+              <div id="detailAttachmentsList" class="d-flex flex-wrap gap-2"></div>
+            </div>
+
+            <!-- Khu vực Bình luận 2 phía: Bên trái Khách hàng | Bên phải Nhân viên -->
+            <div class="mb-3">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold small text-uppercase text-muted mb-0">
+                  <i class="bi bi-chat-dots-fill me-1"></i>Trao đổi &amp; Bình luận
+                </h6>
+                <div class="small text-muted">
+                  <span class="badge bg-light text-dark border me-1">Trái: Khách hàng</span>
+                  <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">Phải: Nhân viên / Quản lý</span>
+                </div>
+              </div>
+              <div id="detailCommentsList" class="chat-box vstack gap-2"></div>
+            </div>
+
+            <!-- Form gửi bình luận và đính kèm file -->
+            <div id="detailReplyFeedback" class="mb-2"></div>
+            <form id="detailReplyForm" class="p-3 bg-white rounded-3 border">
+              <div class="mb-2">
+                <label class="form-label small fw-semibold mb-1">
+                  Viết bình luận ({{ user.username }} — {{ user.get_role_display }})
+                </label>
+                <textarea
+                  id="detailCommentInput"
+                  rows="2"
+                  class="form-control form-control-sm"
+                  placeholder="Nhập nội dung phản hồi..."
+                ></textarea>
+              </div>
+              <div class="row g-2 align-items-center">
+                <div class="col-md-8">
+                  <input
+                    type="file"
+                    id="detailReplyFile"
+                    class="form-control form-control-sm"
+                    accept=".png,.jpg,.jpeg,.pdf,.docx"
+                  >
+                  <div class="form-text mt-0" style="font-size: 0.72rem;">
+                    Đính kèm tùy chọn: {{ allowed_extensions }} (tối đa 5 MB)
+                  </div>
+                </div>
+                <div class="col-md-4 text-end">
+                  <button type="submit" id="detailReplySubmitBtn" class="btn btn-primary btn-sm w-100">
+                    <i class="bi bi-send me-1"></i>Gửi trao đổi
+                  </button>
+                </div>
+              </div>
+            </form>
+            <div id="detailClosedNotice" class="alert alert-secondary py-2 small d-none mb-0">
+              <i class="bi bi-lock-fill me-1"></i>Ticket đã đóng, không thể bình luận hoặc đính kèm thêm tệp.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    const CSRF_TOKEN = "{{ csrf_token }}";
+    let currentTicketId = null;
+    const detailModalEl = document.getElementById("ticketDetailModal");
+    const detailModal = new bootstrap.Modal(detailModalEl);
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text ?? "";
+      return div.innerHTML;
+    }
+
+    function formatDateTime(isoStr) {
+      if (!isoStr) return "";
+      const d = new Date(isoStr);
+      return d.toLocaleString("vi-VN");
+    }
+
+    function formatSize(bytes) {
+      if (!bytes) return "";
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    // 1. Tạo mới Ticket kèm đính kèm file (nếu có)
+    const createForm = document.getElementById("createTicketForm");
+    if (createForm) {
+      createForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const feedback = document.getElementById("createTicketFeedback");
+        const submitBtn = document.getElementById("createTicketSubmitBtn");
+        feedback.innerHTML = "";
+        submitBtn.disabled = true;
+
+        try {
+          const formData = new FormData(createForm);
+          const payload = {
+            title: formData.get("title"),
+            description: formData.get("description"),
+            priority: Number(formData.get("priority")),
+          };
+          const category = formData.get("category");
+          if (category) payload.category = category;
+
+          const createResp = await fetch("/api/v1/tickets/", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": CSRF_TOKEN,
+            },
+            body: JSON.stringify(payload),
+          });
+          const ticketData = await createResp.json();
+          if (!createResp.ok) {
+            const msg = ticketData.title?.[0] || ticketData.description?.[0] || ticketData.detail || "Không thể tạo ticket.";
+            feedback.innerHTML = `<div class="alert alert-danger py-1 px-2 small mb-0">${escapeHtml(msg)}</div>`;
+            return;
+          }
+
+          // Upload các file đính kèm (nếu người dùng có chọn)
+          const filesInput = document.getElementById("createTicketFiles");
+          const uploadErrors = [];
+          for (const file of filesInput.files) {
+            const fd = new FormData();
+            fd.append("file", file);
+            const upResp = await fetch(`/api/v1/tickets/${ticketData.id}/attachments/`, {
+              method: "POST",
+              headers: { "X-CSRFToken": CSRF_TOKEN },
+              body: fd,
+            });
+            if (!upResp.ok) {
+              const errData = await upResp.json().catch(() => ({}));
+              uploadErrors.push(`${file.name}: ${errData.file?.[0] || errData.detail || "Lỗi upload"}`);
+            }
+          }
+
+          createForm.reset();
+          if (uploadErrors.length > 0) {
+            feedback.innerHTML = `<div class="alert alert-warning py-1 px-2 small mb-0">Đã tạo ticket, nhưng có file lỗi: ${escapeHtml(uploadErrors.join("; "))}</div>`;
+          } else {
+            feedback.innerHTML = `<div class="alert alert-success py-1 px-2 small mb-0">Đã tạo ticket mới thành công!</div>`;
+          }
+
+          htmx.ajax("GET", "{% url 'tickets:ticket_list_partial' %}", "#ticket-list-container");
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+    }
+
+    // 2. Mở Modal Chi tiết Ticket + Bình luận 2 phía & Đính kèm file
+    window.openTicketDetail = async function (ticketId) {
+      currentTicketId = ticketId;
+      document.getElementById("detailLoading").classList.remove("d-none");
+      document.getElementById("detailContent").classList.add("d-none");
+      document.getElementById("detailReplyFeedback").innerHTML = "";
+      detailModal.show();
+      await loadTicketDetail(ticketId);
+    };
+
+    async function loadTicketDetail(ticketId) {
+      const [ticketRes, commentsRes, attachmentsRes] = await Promise.all([
+        fetch(`/api/v1/tickets/${ticketId}/`),
+        fetch(`/api/v1/tickets/${ticketId}/comments/`),
+        fetch(`/api/v1/tickets/${ticketId}/attachments/`),
+      ]);
+
+      if (!ticketRes.ok) {
+        document.getElementById("detailLoading").innerHTML =
+          '<div class="text-danger">Không thể tải thông tin ticket này.</div>';
+        return;
+      }
+
+      const ticket = await ticketRes.json();
+      const commentsData = commentsRes.ok ? await commentsRes.json() : { results: [] };
+      const attachmentsData = attachmentsRes.ok ? await attachmentsRes.json() : { results: [] };
+      const comments = commentsData.results ?? commentsData;
+      const attachments = attachmentsData.results ?? attachmentsData;
+
+      document.getElementById("detailModalTitle").textContent = ticket.title;
+      document.getElementById("detailModalId").textContent = `#${ticket.id.slice(0, 8)}`;
+      document.getElementById("detailDescription").textContent = ticket.description;
+      document.getElementById("detailCreator").textContent = ticket.created_by || "N/A";
+      document.getElementById("detailAssignee").textContent = ticket.assignee_name || "Chưa gán";
+      document.getElementById("detailTimestamps").textContent =
+        `Tạo: ${formatDateTime(ticket.created_at)} · Cập nhật: ${formatDateTime(ticket.updated_at)}`;
+
+      const statusBadge = document.getElementById("detailStatusBadge");
+      statusBadge.textContent = ticket.status_display;
+      statusBadge.className = "badge " + (
+        ticket.status === "new" ? "bg-primary" :
+        ticket.status === "in_progress" ? "bg-info text-dark" :
+        ticket.status === "resolved" ? "bg-success" : "bg-dark"
+      );
+
+      const priorityBadge = document.getElementById("detailPriorityBadge");
+      priorityBadge.textContent = `Ưu tiên: ${ticket.priority_display}`;
+      priorityBadge.className = "badge " + (
+        ticket.priority === 3 ? "bg-danger" :
+        ticket.priority === 2 ? "bg-warning text-dark" : "bg-secondary"
+      );
+
+      // Render tệp đính kèm
+      document.getElementById("detailAttachmentCount").textContent = attachments.length;
+      const attBox = document.getElementById("detailAttachmentsList");
+      if (attachments.length === 0) {
+        attBox.innerHTML = '<span class="text-muted small">Chưa có tệp đính kèm nào.</span>';
+      } else {
+        attBox.innerHTML = attachments.map((att) => {
+          const filename = (att.file || "").split("/").pop();
+          return `
+            <a href="${escapeHtml(att.file)}" target="_blank" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1">
+              <i class="bi bi-file-earmark-arrow-down"></i>
+              <span>${escapeHtml(filename)}</span>
+              <span class="text-muted">(${formatSize(att.file_size)} · ${escapeHtml(att.uploaded_by)})</span>
+            </a>
+          `;
+        }).join("");
+      }
+
+      // Render bình luận 2 bên: Khách hàng (trái) vs Nhân viên / Quản lý (phải)
+      const commentsBox = document.getElementById("detailCommentsList");
+      if (comments.length === 0) {
+        commentsBox.innerHTML = '<div class="text-center text-muted small py-3">Chưa có bình luận nào.</div>';
+      } else {
+        commentsBox.innerHTML = comments.map((c) => {
+          const isCustomer = c.author_role === "Khách hàng";
+          const alignClass = isCustomer ? "align-items-start" : "align-items-end";
+          const bubbleClass = isCustomer ? "chat-bubble-customer" : "chat-bubble-staff";
+          const roleBadgeClass = isCustomer ? "bg-secondary" : "bg-primary";
+          return `
+            <div class="d-flex flex-column ${alignClass}">
+              <div class="chat-bubble ${bubbleClass}">
+                <div class="d-flex align-items-center gap-2 mb-1" style="font-size: 0.78rem;">
+                  <strong>${escapeHtml(c.author)}</strong>
+                  <span class="badge ${roleBadgeClass}">${escapeHtml(c.author_role)}</span>
+                  <span class="text-muted">${formatDateTime(c.created_at)}</span>
+                </div>
+                <div style="white-space: pre-line;">${escapeHtml(c.content)}</div>
+              </div>
+            </div>
+          `;
+        }).join("");
+        commentsBox.scrollTop = commentsBox.scrollHeight;
+      }
+
+      const isClosed = ticket.status === "closed";
+      document.getElementById("detailReplyForm").classList.toggle("d-none", isClosed);
+      document.getElementById("detailClosedNotice").classList.toggle("d-none", !isClosed);
+
+      document.getElementById("detailLoading").classList.add("d-none");
+      document.getElementById("detailContent").classList.remove("d-none");
+    }
+
+    // 3. Gửi Bình luận & Đính kèm file trong Modal
+    document.getElementById("detailReplyForm").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (!currentTicketId) return;
+
+      const contentEl = document.getElementById("detailCommentInput");
+      const fileEl = document.getElementById("detailReplyFile");
+      const feedbackEl = document.getElementById("detailReplyFeedback");
+      const btn = document.getElementById("detailReplySubmitBtn");
+
+      const content = contentEl.value.trim();
+      const file = fileEl.files[0];
+      feedbackEl.innerHTML = "";
+
+      if (!content && !file) {
+        feedbackEl.innerHTML = '<div class="alert alert-warning py-1 px-2 small mb-0">Vui lòng nhập bình luận hoặc chọn tệp đính kèm.</div>';
+        return;
+      }
+
+      btn.disabled = true;
+      try {
+        if (content) {
+          const cResp = await fetch(`/api/v1/tickets/${currentTicketId}/comments/`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": CSRF_TOKEN,
+            },
+            body: JSON.stringify({ content }),
+          });
+          if (!cResp.ok) {
+            const err = await cResp.json().catch(() => ({}));
+            feedbackEl.innerHTML = `<div class="alert alert-danger py-1 px-2 small mb-0">${escapeHtml(err.content?.[0] || err.detail || "Không thể gửi bình luận.")}</div>`;
+            return;
+          }
+        }
+
+        if (file) {
+          const fd = new FormData();
+          fd.append("file", file);
+          const fResp = await fetch(`/api/v1/tickets/${currentTicketId}/attachments/`, {
+            method: "POST",
+            headers: { "X-CSRFToken": CSRF_TOKEN },
+            body: fd,
+          });
+          if (!fResp.ok) {
+            const err = await fResp.json().catch(() => ({}));
+            feedbackEl.innerHTML = `<div class="alert alert-danger py-1 px-2 small mb-0">${escapeHtml(err.file?.[0] || err.detail || "Không thể tải tệp lên.")}</div>`;
+            return;
+          }
+        }
+
+        contentEl.value = "";
+        fileEl.value = "";
+        feedbackEl.innerHTML = '<div class="alert alert-success py-1 px-2 small mb-0">Đã gửi trao đổi thành công.</div>';
+        await loadTicketDetail(currentTicketId);
+        htmx.ajax("GET", "{% url 'tickets:ticket_list_partial' %}", "#ticket-list-container");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

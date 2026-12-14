@@ -1,0 +1,24 @@
+{% if notice %}
+  <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
+    <i class="bi bi-check-circle-fill me-1"></i> {{ notice }}
+    <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+  </div>
+{% endif %}
+
+{% if error %}
+  <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
+    <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ error }}
+    <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+  </div>
+{% endif %}
+
+<div class="vstack gap-3">
+  {% for ticket in tickets %}
+    {% include "tickets/partials/ticket_card.html" %}
+  {% empty %}
+    <div class="card panel-card p-4 text-center text-muted">
+      <i class="bi bi-inbox fs-2 mb-2"></i>
+      <div>Không có ticket nào phù hợp.</div>
+    </div>
+  {% endfor %}
+</div>
