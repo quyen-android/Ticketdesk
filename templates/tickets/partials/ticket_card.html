@@ -1,0 +1,129 @@
+<div class="card ticket-card bg-white" id="ticket-card-{{ ticket.pk }}">
+  <div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+      <div>
+        <span class="text-muted small font-monospace">#{{ ticket.pk|stringformat:"s"|slice:":8" }}</span>
+        <button
+          type="button"
+          class="btn btn-link p-0 ms-1 fw-bold text-dark text-decoration-none text-start"
+          onclick="openTicketDetail('{{ ticket.pk }}')"
+        >
+          {{ ticket.title }}
+        </button>
+      </div>
+      <div class="d-flex gap-1">
+        {% if ticket.priority == 3 %}
+          <span class="badge bg-danger">Ưu tiên Cao</span>
+        {% elif ticket.priority == 2 %}
+          <span class="badge bg-warning text-dark">Trung bình</span>
+        {% else %}
+          <span class="badge bg-secondary">Thấp</span>
+        {% endif %}
+
+        {% if ticket.status == "new" %}
+          <span class="badge bg-primary">{{ ticket.get_status_display }}</span>
+        {% elif ticket.status == "in_progress" %}
+          <span class="badge bg-info text-dark">{{ ticket.get_status_display }}</span>
+        {% elif ticket.status == "resolved" %}
+          <span class="badge bg-success">{{ ticket.get_status_display }}</span>
+        {% else %}
+          <span class="badge bg-dark">{{ ticket.get_status_display }}</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <p class="small text-secondary mb-2">{{ ticket.description|truncatechars:160 }}</p>
+
+    <div class="d-flex flex-wrap gap-3 small text-muted mb-3">
+      <span><i class="bi bi-tag me-1"></i>{{ ticket.category.name|default:"Chưa phân loại" }}</span>
+      <span>
+        <i class="bi bi-person me-1"></i>Khách hàng / Tạo bởi: <strong>{{ ticket.created_by.username }}</strong>
+        {% if ticket.created_by.email %}({{ ticket.created_by.email }}){% else %}(chưa có email){% endif %}
+      </span>
+      <span><i class="bi bi-headset me-1"></i>Nhân viên phụ trách: <strong>{{ ticket.assignee.username|default:"Chưa gán" }}</strong></span>
+    </div>
+
+    {% if notice %}
+      <div class="alert alert-success py-1 px-2 small mb-2">
+        <i class="bi bi-envelope-check me-1"></i>{{ notice }}
+      </div>
+    {% endif %}
+    {% if error %}
+      <div class="alert alert-danger py-1 px-2 small mb-2">
+        <i class="bi bi-exclamation-circle me-1"></i>{{ error }}
+      </div>
+    {% endif %}
+
+    <!-- Thanh thao tác theo vai trò -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <!-- Gán ticket cho nhân viên (CHỈ Admin / Manager) -->
+        {% if is_manager and ticket.status != "closed" %}
+          <form
+            hx-post="{% url 'tickets:ticket_assign' ticket.pk %}"
+            hx-target="#ticket-card-{{ ticket.pk }}"
+            hx-swap="outerHTML"
+            class="d-flex align-items-center gap-1"
+          >
+            <select name="agent_id" class="form-select form-select-sm" style="width: auto;">
+              <option value="">Chọn nhân viên...</option>
+              {% for ag in agents %}
+                <option value="{{ ag.pk }}" {% if ticket.assignee_id == ag.pk %}selected{% endif %}>
+                  {{ ag.username }}
+                </option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-outline-primary btn-sm">
+              <i class="bi bi-person-check me-1"></i>Gán nhân viên
+            </button>
+          </form>
+        {% endif %}
+
+        <!-- Cập nhật trạng thái (Admin hoặc Nhân viên được gán) -->
+        {% if is_staff_role and ticket.status != "closed" %}
+          {% if ticket.status != "resolved" %}
+            <button
+              type="button"
+              class="btn btn-outline-success btn-sm"
+              hx-post="{% url 'tickets:ticket_resolve' ticket.pk %}"
+              hx-target="#ticket-card-{{ ticket.pk }}"
+              hx-swap="outerHTML"
+            >
+              <i class="bi bi-check2-circle me-1"></i>Đã xử lý
+            </button>
+          {% endif %}
+          <button
+            type="button"
+            class="btn btn-outline-danger btn-sm"
+            hx-post="{% url 'tickets:ticket_close' ticket.pk %}"
+            hx-target="#ticket-card-{{ ticket.pk }}"
+            hx-swap="outerHTML"
+          >
+            <i class="bi bi-lock me-1"></i>Đóng
+          </button>
+        {% endif %}
+      </div>
+
+      <div class="d-flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          onclick="openTicketDetail('{{ ticket.pk }}')"
+        >
+          <i class="bi bi-chat-left-text me-1"></i>Chi tiết &amp; Trao đổi
+        </button>
+        <button
+          type="button"
+          class="btn btn-light btn-sm border"
+          hx-get="{% url 'tickets:ticket_attachments' ticket.pk %}"
+          hx-target="#attachments-{{ ticket.pk }}"
+          hx-swap="innerHTML"
+        >
+          <i class="bi bi-paperclip me-1"></i>Tệp ({{ ticket.attachment_count|default:0 }})
+        </button>
+      </div>
+    </div>
+
+    <div id="attachments-{{ ticket.pk }}" class="mt-2"></div>
+  </div>
+</div>

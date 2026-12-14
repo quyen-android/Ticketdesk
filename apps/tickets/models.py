@@ -90,9 +90,6 @@ class Comment(models.Model):
 
 class Attachment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    ticket = models.ForeignKey(
-        Ticket, on_delete=models.CASCADE, related_name="attachments"
-    )
     file = models.FileField(
         upload_to="attachments/%Y/%m/",
         validators=[FileExtensionValidator(ALLOWED_ATTACHMENT_EXTENSIONS)],
@@ -111,7 +108,43 @@ class Attachment(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self) -> str:
-        return f"Attachment for #{str(self.ticket_id)[:8]}"
+        return f"Attachment {self.file.name}"
+
+
+class TicketAttachment(models.Model):
+    """Bảng nối: tệp đính kèm gắn trực tiếp vào ticket (lúc tạo ticket)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ticket = models.ForeignKey(
+        Ticket, on_delete=models.CASCADE, related_name="attachment_links"
+    )
+    attachment = models.OneToOneField(
+        Attachment, on_delete=models.CASCADE, related_name="ticket_link"
+    )
+
+    class Meta:
+        db_table = "tickets_ticket_attachment_link"
+
+    def __str__(self) -> str:
+        return f"Ticket #{str(self.ticket_id)[:8]} - {self.attachment_id}"
+
+
+class CommentAttachment(models.Model):
+    """Bảng nối: tệp đính kèm gắn vào một bình luận (hiển thị ngay dưới comment)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    comment = models.ForeignKey(
+        Comment, on_delete=models.CASCADE, related_name="attachment_links"
+    )
+    attachment = models.OneToOneField(
+        Attachment, on_delete=models.CASCADE, related_name="comment_link"
+    )
+
+    class Meta:
+        db_table = "tickets_comment_attachment_link"
+
+    def __str__(self) -> str:
+        return f"Comment {self.comment_id} - {self.attachment_id}"
 
 
 class TicketExport(models.Model):

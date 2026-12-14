@@ -1,10 +1,12 @@
 from django.shortcuts import get_object_or_404
 from rest_framework import mixins, status, viewsets
 from rest_framework.exceptions import APIException
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 
 from apps.accounts.models import User
 from apps.tickets.models import Comment, Ticket
+from apps.tickets.services import post_comment
 
 from .serializers import CommentSerializer
 
@@ -27,6 +29,7 @@ class CommentViewSet(
 
     serializer_class = CommentSerializer
     permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_ticket(self) -> Ticket:
         user = self.request.user
@@ -42,10 +45,20 @@ class CommentViewSet(
 
     def get_queryset(self):
         ticket = self.get_ticket()
-        return Comment.objects.filter(ticket=ticket).select_related("author").order_by("created_at")
+        return (
+            Comment.objects.filter(ticket=ticket)
+            .select_related("author")
+            .prefetch_related("attachment_links__attachment__uploaded_by")
+            .order_by("created_at")
+        )
 
     def perform_create(self, serializer):
         ticket = self.get_ticket()
         if ticket.status == Ticket.Status.CLOSED:
             raise TicketClosedConflict()
-        serializer.save(ticket=ticket, author=self.request.user)
+        serializer.instance = post_comment(
+            ticket=ticket,
+            author=self.request.user,
+            content=serializer.validated_data.get("content", ""),
+            files=serializer.validated_data.get("files", []),
+        )
