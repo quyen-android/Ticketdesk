@@ -4,6 +4,7 @@ from uuid import UUID
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.core.validators import FileExtensionValidator
 from django.db.models import Count, Q
 from django.http import FileResponse, HttpResponse
@@ -91,6 +92,11 @@ def _export_list_context(user: User, notice: str = "", error: str = "") -> dict:
     }
 
 
+def _paginate_tickets(request, qs, per_page: int = 10):
+    paginator = Paginator(qs, per_page)
+    return paginator.get_page(request.GET.get("page"))
+
+
 class TicketStatsView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
     template_name = "tickets/ticket_stats.html"
 
@@ -111,12 +117,13 @@ class TicketWorkbenchView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         user = self.request.user
-        tickets = list(_scoped_tickets_qs(user)[:30])
+        page_obj = _paginate_tickets(self.request, _scoped_tickets_qs(user))
         context.update(_ticket_context(user))
         context.update(_export_list_context(user))
         context.update(
             {
-                "tickets": tickets,
+                "page_obj": page_obj,
+                "tickets": page_obj.object_list,
                 "categories": Category.objects.all().order_by("name"),
                 "status_choices": Ticket.Status.choices,
                 "priority_choices": Ticket.Priority.choices,
@@ -129,8 +136,12 @@ class TicketWorkbenchView(LoginRequiredMixin, TemplateView):
 @login_required
 @require_GET
 def ticket_list_partial(request):
-    tickets = list(_filter_tickets(request, _scoped_tickets_qs(request.user))[:30])
-    context = {"tickets": tickets, **_ticket_context(request.user)}
+    page_obj = _paginate_tickets(request, _filter_tickets(request, _scoped_tickets_qs(request.user)))
+    context = {
+        "page_obj": page_obj,
+        "tickets": page_obj.object_list,
+        **_ticket_context(request.user),
+    }
     return render(request, "tickets/partials/ticket_list.html", context)
 
 
@@ -166,9 +177,10 @@ def ticket_create_htmx(request):
         )
         notify_ticket_created(ticket)
 
-    tickets = list(_scoped_tickets_qs(request.user)[:30])
+    page_obj = _paginate_tickets(request, _scoped_tickets_qs(request.user))
     context = {
-        "tickets": tickets,
+        "page_obj": page_obj,
+        "tickets": page_obj.object_list,
         "notice": "" if error else "Đã tạo ticket mới thành công.",
         "error": error,
         **_ticket_context(request.user),
