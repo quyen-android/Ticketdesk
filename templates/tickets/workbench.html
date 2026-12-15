@@ -36,7 +36,7 @@
       display: inline-block;
     }
     .chat-box {
-      max-height: 340px;
+      max-height: 420px;
       overflow-y: auto;
       background-color: #f8fafc;
       border: 1px solid #e2e8f0;
@@ -59,6 +59,32 @@
       border: 1px solid #93c5fd;
       border-bottom-right-radius: 4px;
     }
+
+    /* Profile modal redesign */
+    #profileModal .modal-dialog { max-width: 980px; width: calc(100% - 2rem); }
+    #profileModal .modal-content { border: 0; border-radius: 22px; overflow: hidden; box-shadow: 0 24px 70px rgba(15,23,42,.22); }
+    #profileModal .profile-modal-header { padding: 2rem 2.25rem; background: linear-gradient(125deg,#0f172a 0%,#1e3a5f 58%,#2563eb 100%); }
+    #profileModal .profile-avatar { width: 76px; height: 76px; font-size: 1.9rem; border: 3px solid rgba(255,255,255,.65); }
+    #profileModal .modal-body { padding: 2rem 2.25rem 2.25rem; background: #f8fafc; }
+    #profileModal .profile-section { height: 100%; padding: 1.5rem; border: 1px solid #e2e8f0; border-radius: 17px; background: #fff; box-shadow: 0 5px 18px rgba(15,23,42,.045); }
+    #profileModal .profile-section-heading { display:flex; align-items:center; gap:.8rem; margin-bottom:1.35rem; padding-bottom:1rem; border-bottom:1px solid #e9eef5; }
+    #profileModal .profile-section-icon { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:13px; font-size:1.25rem; flex-shrink:0; }
+    #profileModal .form-label { margin-bottom:.5rem; color:#475569; font-size:.9rem; font-weight:650; }
+    #profileModal .input-group-text, #profileModal .form-control { min-height:48px; font-size:.95rem; }
+    #profileModal .input-group-text { min-width:48px; justify-content:center; background:#f8fafc; border-color:#cbd5e1; border-radius:9px 0 0 9px; }
+    #profileModal .form-control { border-color:#cbd5e1; border-radius:0 9px 9px 0; }
+    #profileModal .input-group .btn { min-width:48px; border-color:#cbd5e1; border-radius:0 9px 9px 0; }
+    #profileModal .form-control:focus { border-color:#60a5fa; box-shadow:0 0 0 .2rem rgba(59,130,246,.12); }
+    #profileModal .profile-action-btn { min-height:46px; padding:.65rem 1.2rem; border-radius:10px; font-size:.92rem; }
+    #profileModal .profile-hint { color:#64748b; font-size:.82rem; line-height:1.5; }
+    #profileModal .alert { border-radius:10px; }
+    @media (max-width:767.98px) {
+      #profileModal .modal-dialog { width:auto; margin:.75rem; }
+      #profileModal .profile-modal-header { padding:1.5rem; }
+      #profileModal .modal-body { padding:1.25rem; }
+      #profileModal .profile-section { padding:1.15rem; }
+      #profileModal .profile-avatar { width:62px; height:62px; font-size:1.5rem; }
+    }
   </style>
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
@@ -77,10 +103,14 @@
           <i class="bi bi-gear me-1"></i> Quản trị Admin
         </a>
         {% endif %}
-        <span class="text-light small ms-2">
+        <button
+          type="button"
+          class="btn btn-outline-light btn-sm rounded-pill px-3 ms-1"
+          onclick="openProfileModal()"
+        >
           <i class="bi bi-person-circle me-1"></i> {{ user.username }}
           <span class="badge bg-info text-dark ms-1">{{ user.get_role_display }}</span>
-        </span>
+        </button>
         <form method="post" action="{% url 'tickets:logout' %}" class="d-inline ms-1">
           {% csrf_token %}
           <button type="submit" class="btn btn-sm btn-outline-warning rounded-pill px-3">
@@ -106,14 +136,14 @@
                   {% if is_manager %}
                     Chế độ Quản trị (Admin): Gán ticket cho nhân viên, theo dõi chi tiết và xuất báo cáo Excel.
                   {% elif user.role == "agent" %}
-                    Chế độ Nhân viên hỗ trợ: Tạo ticket, xem chi tiết, trao đổi &amp; đính kèm file xử lý.
+                    Chế độ Nhân viên hỗ trợ: Xem ticket được gán, trao đổi và cập nhật trạng thái xử lý.
                   {% else %}
                     Chế độ Khách hàng: Tạo ticket, xem chi tiết, trao đổi &amp; đính kèm file hỗ trợ.
                   {% endif %}
                 </div>
               </div>
 
-              {% if not is_manager %}
+              {% if is_customer %}
               <button
                 class="btn btn-primary btn-sm rounded-pill px-3"
                 type="button"
@@ -125,8 +155,8 @@
               {% endif %}
             </div>
 
-            <!-- Form Tạo mới Ticket (có đính kèm file; chỉ hiển thị cho Khách hàng & Nhân viên) -->
-            {% if not is_manager %}
+            <!-- Form Tạo mới Ticket (chỉ hiển thị cho Khách hàng) -->
+            {% if is_customer %}
             <div class="collapse mb-3" id="createTicketCollapse">
               <form id="createTicketForm" class="p-3 bg-light rounded-3 border">
                 <div id="createTicketFeedback" class="mb-2"></div>
@@ -350,32 +380,40 @@
             <!-- Form gửi bình luận và đính kèm file -->
             <div id="detailReplyFeedback" class="mb-2"></div>
             <form id="detailReplyForm" class="p-3 bg-white rounded-3 border">
-              <div class="mb-2">
+              <div class="mb-3">
                 <label class="form-label small fw-semibold mb-1">
                   Viết bình luận ({{ user.username }} — {{ user.get_role_display }})
                 </label>
                 <textarea
                   id="detailCommentInput"
-                  rows="2"
+                  rows="3"
                   class="form-control form-control-sm"
                   placeholder="Nhập nội dung phản hồi..."
                 ></textarea>
               </div>
-              <div class="row g-2 align-items-center">
+
+              <div class="row g-2 align-items-end">
                 <div class="col-md-8">
+                  <label for="detailReplyFile" class="form-label small fw-semibold mb-1">
+                    <i class="bi bi-paperclip me-1"></i>Tệp đính kèm
+                  </label>
                   <input
                     type="file"
                     id="detailReplyFile"
+                    name="files"
                     class="form-control form-control-sm"
                     accept=".png,.jpg,.jpeg,.pdf,.docx"
+                    multiple
                   >
-                  <div class="form-text mt-0" style="font-size: 0.72rem;">
-                    Đính kèm tùy chọn: {{ allowed_extensions }} (tối đa 5 MB)
+                  <div class="form-text mt-1" style="font-size: 0.72rem;">
+                    Có thể chọn nhiều tệp: {{ allowed_extensions }} (tối đa 5 MB/tệp).
+                    Tệp sẽ được lưu cùng bình luận này.
                   </div>
                 </div>
-                <div class="col-md-4 text-end">
+
+                <div class="col-md-4">
                   <button type="submit" id="detailReplySubmitBtn" class="btn btn-primary btn-sm w-100">
-                    <i class="bi bi-send me-1"></i>Gửi trao đổi
+                    <i class="bi bi-send me-1"></i>Gửi bình luận
                   </button>
                 </div>
               </div>
@@ -388,7 +426,62 @@
       </div>
     </div>
   </div>
-
+<!-- Modal Thông tin cá nhân & Đổi mật khẩu -->
+  <div class="modal fade" id="profileModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="profile-modal-header text-white position-relative">
+          <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-4" data-bs-dismiss="modal" aria-label="Đóng"></button>
+          <div class="d-flex align-items-center gap-3 gap-md-4">
+            <div class="profile-avatar rounded-circle bg-info text-dark fw-bold d-flex align-items-center justify-content-center shadow-sm flex-shrink-0">{{ user.username|slice:":1"|upper }}</div>
+            <div class="pe-4">
+              <div class="text-white-50 small fw-semibold text-uppercase mb-1">Quản lý tài khoản</div>
+              <h4 class="fw-bold mb-2">{{ user.username }}</h4>
+              <span class="badge bg-info text-dark rounded-pill px-3 py-2">{{ user.get_role_display }}</span>
+              <p class="mb-0 mt-2 text-white-50 small">Cập nhật hồ sơ và bảo mật tài khoản của bạn.</p>
+            </div>
+          </div>
+        </div>
+        <div class="modal-body">
+          <form id="profileAndPasswordForm">
+            <div class="row g-4">
+              <div class="col-lg-6">
+                <section class="profile-section">
+                  <div class="profile-section-heading">
+                    <span class="profile-section-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-person-vcard"></i></span>
+                    <div><h5 class="fw-bold mb-1">Thông tin cá nhân</h5><p class="text-muted small mb-0">Chỉnh sửa thông tin hồ sơ của bạn</p></div>
+                  </div>
+                  <div id="profileFeedback" class="mb-3"></div>
+                  <div class="vstack gap-3">
+                    <div><label for="profileLastName" class="form-label">Họ (Last name)</label><div class="input-group"><span class="input-group-text text-muted"><i class="bi bi-person"></i></span><input type="text" id="profileLastName" class="form-control" value="{{ user.last_name }}" placeholder="Nguyễn"></div></div>
+                    <div><label for="profileFirstName" class="form-label">Tên (First name)</label><div class="input-group"><span class="input-group-text text-muted"><i class="bi bi-person-fill"></i></span><input type="text" id="profileFirstName" class="form-control" value="{{ user.first_name }}" placeholder="Văn A"></div></div>
+                    <div><label for="profileEmail" class="form-label">Email</label><div class="input-group"><span class="input-group-text text-muted"><i class="bi bi-envelope"></i></span><input type="email" id="profileEmail" class="form-control" value="{{ user.email }}" placeholder="email@company.com"></div></div>
+                  </div>
+                  <div class="d-flex justify-content-end mt-4 pt-3 border-top"><button type="button" id="profileSaveBtn" class="btn btn-primary profile-action-btn fw-semibold"><i class="bi bi-check2-circle me-2"></i>Cập nhật thông tin</button></div>
+                </section>
+              </div>
+              <div class="col-lg-6">
+                <section class="profile-section">
+                  <div class="profile-section-heading">
+                    <span class="profile-section-icon bg-warning bg-opacity-25 text-warning-emphasis"><i class="bi bi-shield-lock"></i></span>
+                    <div><h5 class="fw-bold mb-1">Đổi mật khẩu</h5><p class="text-muted small mb-0">Bảo vệ tài khoản bằng mật khẩu mới</p></div>
+                  </div>
+                  <div id="passwordFeedback" class="mb-3"></div>
+                  <div class="vstack gap-3">
+                    <div><label for="oldPasswordInput" class="form-label">Mật khẩu hiện tại</label><div class="input-group"><span class="input-group-text text-muted"><i class="bi bi-key"></i></span><input type="password" id="oldPasswordInput" class="form-control" placeholder="Nhập mật khẩu hiện tại" autocomplete="current-password"><button class="btn btn-outline-secondary" type="button" onclick="togglePwVisibility('oldPasswordInput', this)" aria-label="Hiện hoặc ẩn mật khẩu"><i class="bi bi-eye"></i></button></div></div>
+                    <div><label for="newPasswordInput" class="form-label">Mật khẩu mới</label><div class="input-group"><span class="input-group-text text-muted"><i class="bi bi-lock"></i></span><input type="password" id="newPasswordInput" class="form-control" placeholder="Tối thiểu 8 ký tự" autocomplete="new-password"><button class="btn btn-outline-secondary" type="button" onclick="togglePwVisibility('newPasswordInput', this)" aria-label="Hiện hoặc ẩn mật khẩu"><i class="bi bi-eye"></i></button></div></div>
+                    <div><label for="confirmPasswordInput" class="form-label">Xác nhận mật khẩu mới</label><div class="input-group"><span class="input-group-text text-muted"><i class="bi bi-lock-fill"></i></span><input type="password" id="confirmPasswordInput" class="form-control" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password"><button class="btn btn-outline-secondary" type="button" onclick="togglePwVisibility('confirmPasswordInput', this)" aria-label="Hiện hoặc ẩn mật khẩu"><i class="bi bi-eye"></i></button></div></div>
+                  </div>
+                  <div class="profile-hint mt-3"><i class="bi bi-info-circle me-1"></i>Nên sử dụng mật khẩu có ít nhất 8 ký tự, kết hợp chữ và số.</div>
+                  <div class="d-flex justify-content-end mt-4 pt-3 border-top"><button type="button" id="passwordSaveBtn" class="btn btn-warning profile-action-btn fw-semibold"><i class="bi bi-shield-check me-2"></i>Đổi mật khẩu</button></div>
+                </section>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     const CSRF_TOKEN = "{{ csrf_token }}";
@@ -551,97 +644,325 @@
         }).join("");
       }
 
-      // Render bình luận 2 bên: Khách hàng (trái) vs Nhân viên / Quản lý (phải)
+      // Render bình luận; mỗi bình luận hiển thị các tệp đính kèm của chính nó.
       const commentsBox = document.getElementById("detailCommentsList");
-      if (comments.length === 0) {
-        commentsBox.innerHTML = '<div class="text-center text-muted small py-3">Chưa có bình luận nào.</div>';
+
+      if (!Array.isArray(comments) || comments.length === 0) {
+        commentsBox.innerHTML = `
+          <div class="text-center text-muted small py-4">
+            <i class="bi bi-chat-square-text fs-3 d-block mb-2"></i>
+            Chưa có bình luận nào.
+          </div>
+        `;
       } else {
         commentsBox.innerHTML = comments.map((c) => {
           const isCustomer = c.author_role === "Khách hàng";
           const alignClass = isCustomer ? "align-items-start" : "align-items-end";
           const bubbleClass = isCustomer ? "chat-bubble-customer" : "chat-bubble-staff";
           const roleBadgeClass = isCustomer ? "bg-secondary" : "bg-primary";
+
+          // API comments cần trả về attachments riêng trên từng comment.
+          const commentAttachments = Array.isArray(c.attachments) ? c.attachments : [];
+
+          const attachmentHtml = commentAttachments.length > 0
+            ? `
+              <div class="mt-3 pt-2 border-top">
+                <div class="small fw-semibold text-muted mb-2">
+                  <i class="bi bi-paperclip me-1"></i>
+                  Tệp đính kèm (${commentAttachments.length})
+                </div>
+
+                <div class="d-flex flex-column gap-2">
+                  ${commentAttachments.map((att) => {
+                    const fileUrl = att.file_url || att.file || "";
+                    const filename = att.file_name ||
+                      (fileUrl ? fileUrl.split("/").pop().split("?")[0] : "Tệp đính kèm");
+
+                    if (!fileUrl) {
+                      return `
+                        <div class="small text-muted">
+                          <i class="bi bi-file-earmark me-1"></i>
+                          ${escapeHtml(filename)}
+                        </div>
+                      `;
+                    }
+
+                    return `
+                      <a
+                        href="${escapeHtml(fileUrl)}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="d-flex align-items-center gap-2 p-2 rounded-2 border bg-white text-decoration-none"
+                      >
+                        <i class="bi bi-file-earmark-arrow-down text-primary fs-5"></i>
+                        <span class="flex-grow-1 overflow-hidden">
+                          <span class="d-block small fw-semibold text-dark text-break">
+                            ${escapeHtml(filename)}
+                          </span>
+                          <span class="d-block text-muted" style="font-size: 0.72rem;">
+                            ${formatSize(Number(att.file_size || 0))}
+                          </span>
+                        </span>
+                        <i class="bi bi-download text-muted"></i>
+                      </a>
+                    `;
+                  }).join("")}
+                </div>
+              </div>
+            `
+            : "";
+
           return `
-            <div class="d-flex flex-column ${alignClass}">
+            <div class="d-flex flex-column ${alignClass} mb-2">
               <div class="chat-bubble ${bubbleClass}">
-                <div class="d-flex align-items-center gap-2 mb-1" style="font-size: 0.78rem;">
-                  <strong>${escapeHtml(c.author)}</strong>
-                  <span class="badge ${roleBadgeClass}">${escapeHtml(c.author_role)}</span>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1"
+                     style="font-size: 0.78rem;">
+                  <strong>${escapeHtml(c.author || "Người dùng")}</strong>
+                  <span class="badge ${roleBadgeClass}">
+                    ${escapeHtml(c.author_role || "")}
+                  </span>
                   <span class="text-muted">${formatDateTime(c.created_at)}</span>
                 </div>
-                <div style="white-space: pre-line;">${escapeHtml(c.content)}</div>
+
+                <div style="white-space: pre-line;">${escapeHtml(c.content || "")}</div>
+
+                ${attachmentHtml}
               </div>
             </div>
           `;
         }).join("");
+
         commentsBox.scrollTop = commentsBox.scrollHeight;
       }
 
       const isClosed = ticket.status === "closed";
-      document.getElementById("detailReplyForm").classList.toggle("d-none", isClosed);
+      const replyFormEl = document.getElementById("detailReplyForm");
+      if (replyFormEl) {
+        replyFormEl.classList.toggle("d-none", isClosed);
+      }
       document.getElementById("detailClosedNotice").classList.toggle("d-none", !isClosed);
 
       document.getElementById("detailLoading").classList.add("d-none");
       document.getElementById("detailContent").classList.remove("d-none");
     }
 
-    // 3. Gửi Bình luận & Đính kèm file trong Modal
-    document.getElementById("detailReplyForm").addEventListener("submit", async function (e) {
-      e.preventDefault();
-      if (!currentTicketId) return;
+    // 3. Gửi bình luận kèm nhiều tệp trong cùng một request.
+    // Backend cần hỗ trợ multipart/form-data tại endpoint comments.
+    const detailReplyFormEl = document.getElementById("detailReplyForm");
 
-      const contentEl = document.getElementById("detailCommentInput");
-      const fileEl = document.getElementById("detailReplyFile");
-      const feedbackEl = document.getElementById("detailReplyFeedback");
-      const btn = document.getElementById("detailReplySubmitBtn");
+    if (detailReplyFormEl) {
+      detailReplyFormEl.addEventListener("submit", async function (e) {
+        e.preventDefault();
 
-      const content = contentEl.value.trim();
-      const file = fileEl.files[0];
-      feedbackEl.innerHTML = "";
+        if (!currentTicketId) return;
 
-      if (!content && !file) {
-        feedbackEl.innerHTML = '<div class="alert alert-warning py-1 px-2 small mb-0">Vui lòng nhập bình luận hoặc chọn tệp đính kèm.</div>';
+        const contentEl = document.getElementById("detailCommentInput");
+        const fileEl = document.getElementById("detailReplyFile");
+        const feedbackEl = document.getElementById("detailReplyFeedback");
+        const btn = document.getElementById("detailReplySubmitBtn");
+
+        const content = contentEl.value.trim();
+        const files = Array.from(fileEl.files || []);
+
+        feedbackEl.innerHTML = "";
+
+        if (!content && files.length === 0) {
+          feedbackEl.innerHTML = `
+            <div class="alert alert-warning py-2 px-3 small mb-0">
+              Vui lòng nhập nội dung bình luận hoặc chọn ít nhất một tệp.
+            </div>
+          `;
+          return;
+        }
+
+        const maxFileSize = 5 * 1024 * 1024;
+        const oversizedFile = files.find((file) => file.size > maxFileSize);
+
+        if (oversizedFile) {
+          feedbackEl.innerHTML = `
+            <div class="alert alert-danger py-2 px-3 small mb-0">
+              Tệp <strong>${escapeHtml(oversizedFile.name)}</strong>
+              vượt quá dung lượng tối đa 5 MB.
+            </div>
+          `;
+          return;
+        }
+
+        btn.disabled = true;
+
+        try {
+          const formData = new FormData();
+          formData.append("content", content);
+
+          // Tên field "files" phải khớp với serializer/view backend.
+          files.forEach((file) => {
+            formData.append("files", file);
+          });
+
+          const response = await fetch(
+            `/api/v1/tickets/${encodeURIComponent(currentTicketId)}/comments/`,
+            {
+              method: "POST",
+              headers: {
+                "X-CSRFToken": CSRF_TOKEN
+              },
+              body: formData
+            }
+          );
+
+          const data = await response.json().catch(() => ({}));
+
+          if (!response.ok) {
+            const errorMessage =
+              data.content?.[0] ||
+              data.files?.[0] ||
+              data.file?.[0] ||
+              data.detail ||
+              "Không thể gửi bình luận hoặc tải tệp đính kèm.";
+
+            feedbackEl.innerHTML = `
+              <div class="alert alert-danger py-2 px-3 small mb-0">
+                ${escapeHtml(errorMessage)}
+              </div>
+            `;
+            return;
+          }
+
+          contentEl.value = "";
+          fileEl.value = "";
+
+          feedbackEl.innerHTML = `
+            <div class="alert alert-success py-2 px-3 small mb-0">
+              <i class="bi bi-check-circle me-1"></i>
+              Đã gửi bình luận và tệp đính kèm thành công.
+            </div>
+          `;
+
+          await loadTicketDetail(currentTicketId);
+
+          htmx.ajax(
+            "GET",
+            "{% url 'tickets:ticket_list_partial' %}",
+            "#ticket-list-container"
+          );
+        } catch (error) {
+          console.error("Send comment error:", error);
+
+          feedbackEl.innerHTML = `
+            <div class="alert alert-danger py-2 px-3 small mb-0">
+              Đã xảy ra lỗi kết nối. Vui lòng thử lại.
+            </div>
+          `;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
+    // 4. Thông tin cá nhân & Đổi mật khẩu
+    const profileModal = new bootstrap.Modal(document.getElementById("profileModal"));
+
+    window.togglePwVisibility = function (inputId, btn) {
+      const input = document.getElementById(inputId);
+      const icon = btn.querySelector("i");
+      if (input.type === "password") {
+        input.type = "text";
+        icon.className = "bi bi-eye-slash";
+      } else {
+        input.type = "password";
+        icon.className = "bi bi-eye";
+      }
+    };
+
+    window.openProfileModal = async function () {
+      document.getElementById("profileFeedback").innerHTML = "";
+      document.getElementById("passwordFeedback").innerHTML = "";
+      const res = await fetch("/api/v1/users/me/");
+      if (res.ok) {
+        const data = await res.json();
+        document.getElementById("profileFirstName").value = data.first_name || "";
+        document.getElementById("profileLastName").value = data.last_name || "";
+        document.getElementById("profileEmail").value = data.email || "";
+      }
+      profileModal.show();
+    };
+
+    document.getElementById("profileSaveBtn").addEventListener("click", async function () {
+      const feedback = document.getElementById("profileFeedback");
+      const btn = this;
+      feedback.innerHTML = "";
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/v1/users/me/", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+          body: JSON.stringify({
+            first_name: document.getElementById("profileFirstName").value.trim(),
+            last_name: document.getElementById("profileLastName").value.trim(),
+            email: document.getElementById("profileEmail").value.trim(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = data.email?.[0] || data.detail || "Không thể cập nhật thông tin.";
+          feedback.innerHTML = `<div class="alert alert-danger py-2 px-3 small mb-0">${escapeHtml(msg)}</div>`;
+          return;
+        }
+        feedback.innerHTML = '<div class="alert alert-success py-2 px-3 small mb-0">Đã cập nhật thông tin cá nhân!</div>';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("passwordSaveBtn").addEventListener("click", async function () {
+      const feedback = document.getElementById("passwordFeedback");
+      const btn = this;
+      const oldPassword = document.getElementById("oldPasswordInput").value;
+      const newPassword = document.getElementById("newPasswordInput").value;
+      const confirmPassword = document.getElementById("confirmPasswordInput").value;
+      feedback.innerHTML = "";
+
+      if (!oldPassword || !newPassword || !confirmPassword) {
+        feedback.innerHTML = '<div class="alert alert-warning py-2 px-3 small mb-0">Vui lòng nhập đầy đủ 3 ô mật khẩu.</div>';
         return;
       }
 
       btn.disabled = true;
       try {
-        if (content) {
-          const cResp = await fetch(`/api/v1/tickets/${currentTicketId}/comments/`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-CSRFToken": CSRF_TOKEN,
-            },
-            body: JSON.stringify({ content }),
-          });
-          if (!cResp.ok) {
-            const err = await cResp.json().catch(() => ({}));
-            feedbackEl.innerHTML = `<div class="alert alert-danger py-1 px-2 small mb-0">${escapeHtml(err.content?.[0] || err.detail || "Không thể gửi bình luận.")}</div>`;
-            return;
+        const res = await fetch("/api/v1/users/me/change-password/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+          body: JSON.stringify({
+            old_password: oldPassword,
+            new_password: newPassword,
+            confirm_password: confirmPassword,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const translatePwError = (msg) => {
+            if (msg.includes("at least 8 characters")) return "Mật khẩu mới phải có ít nhất 8 ký tự.";
+            if (msg.includes("too common")) return "Mật khẩu mới quá phổ biến, vui lòng chọn mật khẩu khác.";
+            if (msg.includes("entirely numeric")) return "Mật khẩu mới không được chỉ toàn chữ số.";
+            if (msg.includes("too similar")) return "Mật khẩu mới quá giống tên đăng nhập hoặc email.";
+            return msg;
+          };
+          const errors = [];
+          for (const key of ["old_password", "new_password", "confirm_password", "non_field_errors"]) {
+            if (Array.isArray(data[key])) {
+              data[key].forEach((m) => errors.push(translatePwError(m)));
+            }
           }
+          if (errors.length === 0 && data.detail) errors.push(translatePwError(data.detail));
+          if (errors.length === 0) errors.push("Không thể đổi mật khẩu.");
+          const html = errors.map((e) => `<li>${escapeHtml(e)}</li>`).join("");
+          feedback.innerHTML = `<div class="alert alert-danger py-2 px-3 small mb-0"><ul class="mb-0 ps-3">${html}</ul></div>`;
+          return;
         }
-
-        if (file) {
-          const fd = new FormData();
-          fd.append("file", file);
-          const fResp = await fetch(`/api/v1/tickets/${currentTicketId}/attachments/`, {
-            method: "POST",
-            headers: { "X-CSRFToken": CSRF_TOKEN },
-            body: fd,
-          });
-          if (!fResp.ok) {
-            const err = await fResp.json().catch(() => ({}));
-            feedbackEl.innerHTML = `<div class="alert alert-danger py-1 px-2 small mb-0">${escapeHtml(err.file?.[0] || err.detail || "Không thể tải tệp lên.")}</div>`;
-            return;
-          }
-        }
-
-        contentEl.value = "";
-        fileEl.value = "";
-        feedbackEl.innerHTML = '<div class="alert alert-success py-1 px-2 small mb-0">Đã gửi trao đổi thành công.</div>';
-        await loadTicketDetail(currentTicketId);
-        htmx.ajax("GET", "{% url 'tickets:ticket_list_partial' %}", "#ticket-list-container");
+        document.getElementById("oldPasswordInput").value = "";
+        document.getElementById("newPasswordInput").value = "";
+        document.getElementById("confirmPasswordInput").value = "";
+        feedback.innerHTML = '<div class="alert alert-success py-2 px-3 small mb-0">Đổi mật khẩu thành công!</div>';
       } finally {
         btn.disabled = false;
       }

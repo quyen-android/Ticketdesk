@@ -1,4 +1,5 @@
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
@@ -53,3 +54,24 @@ def test_stranger_cannot_read_or_post_comments_idor(api):
     assert (
         api.post(f"/api/v1/tickets/{ticket.pk}/comments/", {"content": "Hack"}).status_code == 404
     )
+
+
+def test_comment_with_attachment_returns_files_under_comment(api, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    customer = UserFactory(role=User.Role.CUSTOMER)
+    ticket = TicketFactory(created_by=customer)
+    api.force_authenticate(customer)
+
+    sample = SimpleUploadedFile("anh_loi.png", b"png-bytes", content_type="image/png")
+    post_resp = api.post(
+        f"/api/v1/tickets/{ticket.pk}/comments/",
+        {"content": "Gửi kèm ảnh lỗi", "files": [sample]},
+        format="multipart",
+    )
+    assert post_resp.status_code == 201
+    assert len(post_resp.data["attachments"]) == 1
+    assert "anh_loi" in post_resp.data["attachments"][0]["file"]
+
+    list_resp = api.get(f"/api/v1/tickets/{ticket.pk}/comments/")
+    assert list_resp.status_code == 200
+    assert len(list_resp.data["results"][0]["attachments"]) == 1
