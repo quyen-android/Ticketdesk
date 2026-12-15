@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.accounts.models import User
+from apps.notifications.services import notify_ticket_created
 from apps.tickets.models import Ticket
 from apps.tickets.services import TicketStateError, assign_ticket, close_ticket, resolve_ticket
 
@@ -40,7 +41,8 @@ class TicketViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user)
+        ticket = serializer.save(created_by=self.request.user)
+        notify_ticket_created(ticket)
 
     def perform_update(self, serializer):
         if serializer.instance.status == Ticket.Status.CLOSED:
