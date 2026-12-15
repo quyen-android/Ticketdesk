@@ -12,6 +12,7 @@ v1_urlpatterns = [
     path("tickets/<uuid:ticket_pk>/comments/", include("apps.tickets.api.v1.comments.urls")),
     path("tickets/<uuid:ticket_pk>/attachments/", include("apps.tickets.api.v1.attachments.urls")),
     path("exports/", include("apps.tickets.api.v1.exports.urls")),
+    path("notifications/", include("apps.notifications.api.v1.urls")),
 ]
 
 urlpatterns = [

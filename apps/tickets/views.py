@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import TemplateView
 
 from apps.accounts.models import User
+from apps.notifications.services import notify_ticket_created
 
 from .api.v1.attachments.serializers import MAX_ATTACHMENT_SIZE
 from .models import ALLOWED_ATTACHMENT_EXTENSIONS, Attachment, Category, Ticket, TicketExport
@@ -156,13 +157,14 @@ def ticket_create_htmx(request):
             else Ticket.Priority.MEDIUM
         )
         category = Category.objects.filter(pk=category_id).first() if category_id else None
-        Ticket.objects.create(
+        ticket = Ticket.objects.create(
             title=title,
             description=description,
             priority=priority,
             category=category,
             created_by=request.user,
         )
+        notify_ticket_created(ticket)
 
     tickets = list(_scoped_tickets_qs(request.user)[:30])
     context = {

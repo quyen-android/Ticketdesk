@@ -3,6 +3,11 @@ from uuid import UUID
 from django.db import transaction
 
 from apps.accounts.models import User
+from apps.notifications.services import (
+    notify_comment_posted,
+    notify_ticket_assigned,
+    notify_ticket_status,
+)
 
 from .models import (
     Attachment,
@@ -34,6 +39,7 @@ def assign_ticket(ticket_id: UUID, agent: User) -> Ticket:
     ticket.assignee = agent
     ticket.status = Ticket.Status.IN_PROGRESS
     ticket.save(update_fields=["assignee", "status", "updated_at"])
+    notify_ticket_assigned(ticket)
     _notify_status_changed_on_commit(ticket.pk)
     return ticket
 
@@ -47,6 +53,7 @@ def resolve_ticket(ticket_id: UUID) -> Ticket:
         raise TicketStateError("Ticket này đã ở trạng thái đã xử lý.")
     ticket.status = Ticket.Status.RESOLVED
     ticket.save(update_fields=["status", "updated_at"])
+    notify_ticket_status(ticket)
     _notify_status_changed_on_commit(ticket.pk)
     return ticket
 
@@ -58,6 +65,7 @@ def close_ticket(ticket_id: UUID) -> Ticket:
         raise TicketStateError("Ticket này đã ở trạng thái đóng.")
     ticket.status = Ticket.Status.CLOSED
     ticket.save(update_fields=["status", "updated_at"])
+    notify_ticket_status(ticket)
     _notify_status_changed_on_commit(ticket.pk)
     return ticket
 
@@ -87,10 +95,14 @@ def post_comment(ticket: Ticket, author: User, content: str, files=None) -> Comm
         attachment = Attachment.objects.create(file=file, uploaded_by=author)
         CommentAttachment.objects.create(comment=comment, attachment=attachment)
 
+    reopened = False
     if locked.status == Ticket.Status.RESOLVED and author.role == User.Role.CUSTOMER:
         locked.status = Ticket.Status.IN_PROGRESS
         locked.save(update_fields=["status", "updated_at"])
         _notify_status_changed_on_commit(locked.pk)
+        reopened = True
+
+    notify_comment_posted(comment, reopened=reopened)
     return comment
 
 
