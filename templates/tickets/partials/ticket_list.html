@@ -22,3 +22,169 @@
     </div>
   {% endfor %}
 </div>
+
+
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+
+<style>
+  .ticket-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .ticket-pagination .pagination-info {
+    font-size: 13px;
+    color: #64748b;
+  }
+
+  .ticket-pagination .pagination-info strong {
+    color: #1e293b;
+    font-weight: 600;
+  }
+
+  .ticket-pagination .pagination-info span {
+    margin-left: 4px;
+    color: #94a3b8;
+  }
+
+  .pagination-circle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pagination-circle .page-link {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    width: 36px;
+    height: 36px;
+    padding: 0;
+
+    border: 1px solid #e2e8f0;
+    border-radius: 50% !important;
+
+    background: #fff;
+    color: #475569;
+
+    font-size: 14px;
+    font-weight: 500;
+
+    transition: all 0.2s ease;
+    box-shadow: none;
+  }
+
+  .pagination-circle .page-link:hover:not(:disabled) {
+    background: #eff6ff;
+    border-color: #3b82f6;
+    color: #2563eb;
+  }
+
+  .pagination-circle .page-link:focus {
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+  }
+
+  .pagination-circle .page-item.active .page-link {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .pagination-circle .page-item.active .page-link:hover {
+    background: #1d4ed8;
+  }
+
+  .pagination-circle .page-item.disabled .page-link,
+  .pagination-circle .page-link:disabled {
+    background: #f8fafc;
+    color: #cbd5e1;
+    border-color: #f1f5f9;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  @media (max-width: 576px) {
+    .ticket-pagination {
+      flex-direction: column;
+      align-items: center;
+    }
+  }
+</style>
+
+<nav aria-label="Phân trang ticket" class="ticket-pagination mt-4">
+
+  <div class="pagination-info">
+    Trang <strong>{{ page_obj.number }}</strong>
+    / {{ page_obj.paginator.num_pages }}
+    <span>({{ page_obj.paginator.count }} ticket)</span>
+  </div>
+
+  <ul class="pagination pagination-circle mb-0">
+
+    <!-- Previous -->
+    <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+      <button
+        type="button"
+        class="page-link"
+        aria-label="Trang trước"
+        {% if page_obj.has_previous %}
+          hx-get="{% url 'tickets:ticket_list_partial' %}?page={{ page_obj.previous_page_number }}"
+          hx-target="#ticket-list-container"
+          hx-include="#ticket-filter-form"
+        {% else %}
+          disabled
+        {% endif %}
+      >
+        &lsaquo;
+      </button>
+    </li>
+
+    <!-- Page numbers -->
+    {% for num in page_obj.paginator.page_range %}
+      {% if num >= page_obj.number|add:-2 and num <= page_obj.number|add:2 %}
+        <li class="page-item {% if num == page_obj.number %}active{% endif %}">
+          <button
+            type="button"
+            class="page-link"
+            {% if num != page_obj.number %}
+              hx-get="{% url 'tickets:ticket_list_partial' %}?page={{ num }}"
+              hx-target="#ticket-list-container"
+              hx-include="#ticket-filter-form"
+            {% else %}
+              aria-current="page"
+              disabled
+            {% endif %}
+          >
+            {{ num }}
+          </button>
+        </li>
+      {% endif %}
+    {% endfor %}
+
+    <!-- Next -->
+    <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+      <button
+        type="button"
+        class="page-link"
+        aria-label="Trang tiếp"
+        {% if page_obj.has_next %}
+          hx-get="{% url 'tickets:ticket_list_partial' %}?page={{ page_obj.next_page_number }}"
+          hx-target="#ticket-list-container"
+          hx-include="#ticket-filter-form"
+        {% else %}
+          disabled
+        {% endif %}
+      >
+        &rsaquo;
+      </button>
+    </li>
+
+  </ul>
+</nav>
+
+{% endif %}
