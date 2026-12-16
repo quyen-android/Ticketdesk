@@ -12,7 +12,7 @@ class TicketAccessPermission(BasePermission):
     """
 
     def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
+        if not request.user or not request.user.is_authenticated or not request.user.is_active:
             return False
 
         user = request.user

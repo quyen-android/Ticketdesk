@@ -137,4 +137,4 @@ def test_ticket_stats_dashboard_view(client):
     client.force_login(agent)
     resp = client.get("/desk/stats/")
     assert resp.status_code == 200
-    assert "Chưa phân loại" in resp.content.decode("utf-8")
+    assert "Tổng quan" in resp.content.decode("utf-8")

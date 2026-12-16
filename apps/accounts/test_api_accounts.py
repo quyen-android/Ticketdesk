@@ -62,3 +62,16 @@ def test_users_me_get_and_patch_ignores_readonly_role(api):
     assert patch_resp.status_code == 200
     assert patch_resp.data["first_name"] == "Moi"
     assert patch_resp.data["role"] == User.Role.CUSTOMER
+
+
+def test_inactive_user_cannot_access_api_or_web(api, client):
+    user = UserFactory(role=User.Role.CUSTOMER, is_active=False)
+
+    api.force_authenticate(user)
+    api_resp = api.get("/api/v1/tickets/")
+    assert api_resp.status_code == 403
+
+    client.force_login(user)
+    web_resp = client.get("/desk/")
+    assert web_resp.status_code == 302
+    assert "/desk/login/" in web_resp["Location"]

@@ -63,43 +63,59 @@
             hx-post="{% url 'tickets:ticket_assign' ticket.pk %}"
             hx-target="#ticket-card-{{ ticket.pk }}"
             hx-swap="outerHTML"
-            class="d-flex align-items-center gap-1"
+            hx-confirm="Xác nhận gán ticket này cho người xử lý đã chọn?"
+            class="d-flex align-items-center gap-1 bg-light p-1 rounded-3 border"
           >
-            <select name="agent_id" class="form-select form-select-sm" style="width: auto;">
-              <option value="">Chọn nhân viên...</option>
+            <select name="agent_id" class="form-select form-select-sm border-0 bg-transparent" style="width: auto; min-width: 150px;">
+              <option value="">-- Chọn người xử lý --</option>
               {% for ag in agents %}
                 <option value="{{ ag.pk }}" {% if ticket.assignee_id == ag.pk %}selected{% endif %}>
-                  {{ ag.username }}
+                  {{ ag.username }} ({{ ag.get_role_display }})
                 </option>
               {% endfor %}
             </select>
-            <button type="submit" class="btn btn-outline-primary btn-sm">
-              <i class="bi bi-person-check me-1"></i>Gán nhân viên
+            <button type="submit" class="btn btn-primary btn-sm fw-semibold text-nowrap">
+              <i class="bi bi-person-check-fill me-1"></i>Gán xử lý
             </button>
           </form>
+          {% if ticket.assignee_id != user.id %}
+            <button
+              type="button"
+              class="btn btn-outline-info btn-sm fw-semibold text-nowrap"
+              hx-post="{% url 'tickets:ticket_assign' ticket.pk %}"
+              hx-vals='{"agent_id": "{{ user.pk }}"}'
+              hx-target="#ticket-card-{{ ticket.pk }}"
+              hx-swap="outerHTML"
+              hx-confirm="Xác nhận tự gán ticket này cho chính bạn ({{ user.username }})?"
+            >
+              <i class="bi bi-person-plus-fill me-1"></i>Tự gán cho tôi
+            </button>
+          {% endif %}
         {% endif %}
 
-        <!-- Cập nhật trạng thái (Admin hoặc Nhân viên được gán) -->
+        <!-- Cập nhật trạng thái (Admin hoặc Nhân viên) -->
         {% if is_staff_role and ticket.status != "closed" %}
           {% if ticket.status != "resolved" %}
             <button
               type="button"
-              class="btn btn-outline-success btn-sm"
+              class="btn btn-success btn-sm fw-semibold"
               hx-post="{% url 'tickets:ticket_resolve' ticket.pk %}"
               hx-target="#ticket-card-{{ ticket.pk }}"
               hx-swap="outerHTML"
+              hx-confirm="Xác nhận đánh dấu ticket này đã xử lý?"
             >
-              <i class="bi bi-check2-circle me-1"></i>Đã xử lý
+              <i class="bi bi-check-circle-fill me-1"></i>Đã xử lý
             </button>
           {% endif %}
           <button
             type="button"
-            class="btn btn-outline-danger btn-sm"
+            class="btn btn-danger btn-sm fw-semibold"
             hx-post="{% url 'tickets:ticket_close' ticket.pk %}"
             hx-target="#ticket-card-{{ ticket.pk }}"
             hx-swap="outerHTML"
+            hx-confirm="Bạn chắc chắn muốn đóng ticket này? Sau khi đóng sẽ không thể chỉnh sửa hoặc bình luận."
           >
-            <i class="bi bi-lock me-1"></i>Đóng
+            <i class="bi bi-lock-fill me-1"></i>Đóng Ticket
           </button>
         {% endif %}
       </div>
