@@ -41,3 +41,42 @@ class UserViewSet(viewsets.ReadOnlyModelViewSet):
         request.user.save(update_fields=["password"])
         update_session_auth_hash(request, request.user)
         return Response({"detail": "Đổi mật khẩu thành công."}, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=["patch"], url_path="set-role")
+    def set_role(self, request, pk=None):
+        """Phân quyền vai trò và trạng thái hoạt động cho user (chỉ Manager)."""
+        if request.user.role != User.Role.MANAGER:
+            return Response(
+                {"detail": "Chỉ Quản lý mới có quyền phân quyền người dùng."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        target_user = self.get_object()
+        new_role = request.data.get("role")
+        is_active = request.data.get("is_active")
+
+        update_fields = []
+        if new_role is not None:
+            if new_role not in User.Role.values:
+                return Response(
+                    {"detail": "Vai trò không hợp lệ."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            target_user.role = new_role
+            update_fields.append("role")
+
+        if is_active is not None:
+            target_user.is_active = bool(is_active)
+            update_fields.append("is_active")
+
+        if update_fields:
+            target_user.save(update_fields=update_fields)
+
+        return Response(
+            {
+                "id": str(target_user.id),
+                "username": target_user.username,
+                "role": target_user.role,
+                "role_display": target_user.get_role_display(),
+                "is_active": target_user.is_active,
+            }
+        )

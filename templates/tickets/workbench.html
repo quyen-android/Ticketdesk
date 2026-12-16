@@ -7,13 +7,14 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  {% include "tickets/_design_system.html" %}
   <style>
     body {
       background-color: #f4f6f9;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     }
     .navbar-custom {
-      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      background-color: var(--td-sidebar-bg);
     }
     .panel-card {
       border: none;
@@ -87,72 +88,164 @@
     }
   </style>
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-  <nav class="navbar navbar-expand-lg navbar-dark navbar-custom mb-4 py-3 shadow-sm">
-    <div class="container">
-      <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{% url 'tickets:workbench' %}">
-        <i class="bi bi-ticket-detailed-fill text-info"></i>
-        <span>TicketDesk HTMX</span>
+<body data-theme="{% if is_manager %}dark{% else %}light{% endif %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <!-- Header gọn chỉ hiện trên Mobile để mở Sidebar dọc -->
+  <div class="d-md-none d-flex align-items-center justify-content-between px-3 py-2 shadow-sm {% if is_manager %}bg-dark text-white{% else %}bg-white text-dark border-bottom{% endif %}">
+    <div class="d-flex align-items-center gap-2">
+      <button class="btn btn-sm {% if is_manager %}btn-outline-light{% else %}btn-outline-secondary{% endif %}" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar">
+        <i class="bi bi-list fs-5"></i>
+      </button>
+      <span class="fw-bold"><i class="bi bi-ticket-detailed-fill text-primary me-1"></i>TicketDesk</span>
+    </div>
+    <button type="button" class="btn btn-sm {% if is_manager %}btn-outline-light{% else %}btn-outline-primary{% endif %} rounded-pill" onclick="openProfileModal()">
+      <i class="bi bi-person-circle me-1"></i>{{ user.username }}
+    </button>
+  </div>
+
+  <!-- Offcanvas Sidebar cho Mobile -->
+  <div class="offcanvas offcanvas-start {% if is_manager %}bg-dark text-white{% else %}bg-white text-dark{% endif %}" tabindex="-1" id="mobileSidebar">
+    <div class="offcanvas-header border-bottom">
+      <h6 class="offcanvas-title fw-bold"><i class="bi bi-ticket-detailed-fill text-primary me-2"></i>TicketDesk</h6>
+      <button type="button" class="btn-close {% if is_manager %}btn-close-white{% endif %}" data-bs-dismiss="offcanvas"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column gap-2">
+      <a href="{% url 'tickets:workbench' %}" onclick="filterAssignedToMe(false); showAdminSection('tickets'); return false;" class="btn btn-primary btn-sm text-start rounded-3">
+        <i class="bi bi-inbox-fill me-2"></i>Danh sách Ticket
       </a>
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        {% if is_manager %}
-        <a href="{% url 'tickets:stats' %}" class="btn btn-outline-info btn-sm rounded-pill px-3">
-          <i class="bi bi-bar-chart-fill me-1"></i> Dashboard Thống kê (Admin)
+      {% if is_manager %}
+      <button type="button" class="btn btn-sm btn-outline-light text-start rounded-3" data-bs-dismiss="offcanvas" onclick="showAdminSection('tickets'); filterAssignedToMe(true)">
+        <i class="bi bi-person-check-fill me-2"></i>Được gán cho tôi
+      </button>
+      {% endif %}
+      <button type="button" class="btn btn-sm btn-outline-info text-start rounded-3" data-bs-dismiss="offcanvas" onclick="showAdminSection('stats')">
+        <i class="bi bi-bar-chart-fill me-2"></i>Thống kê
+      </button>
+      {% if is_manager %}
+      <button type="button" class="btn btn-sm btn-outline-warning text-start rounded-3" data-bs-dismiss="offcanvas" onclick="showAdminSection('users')">
+        <i class="bi bi-people-fill me-2"></i>Phân quyền người dùng
+      </button>
+      {% endif %}
+      <form method="post" action="{% url 'tickets:logout' %}" class="mt-auto">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-outline-danger w-100 rounded-3">
+          <i class="bi bi-box-arrow-right me-1"></i>Đăng xuất
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="container-fluid">
+    <div class="row">
+      <!-- Sidebar dọc toàn chiều cao (Desktop): Admin màu tối, Nhân viên & Khách hàng màu sáng -->
+      <aside
+        class="col-md-3 col-lg-2 d-none d-md-flex flex-column p-3 shadow-sm {% if is_manager %}text-white{% else %}text-dark{% endif %}"
+        style="min-height: 100vh; position: sticky; top: 0; height: 100vh; z-index: 1050; background-color: var(--td-sidebar-bg); border-right: 1px solid var(--td-border);"
+      >
+        <a href="{% url 'tickets:workbench' %}" class="d-flex align-items-center gap-2 text-decoration-none mb-4 px-2 {% if is_manager %}text-white{% else %}text-dark{% endif %}">
+          <i class="bi bi-ticket-detailed-fill fs-4 text-primary"></i>
+          <span class="fs-5 fw-bold">TicketDesk</span>
         </a>
-        <a href="{% url 'admin:index' %}" class="btn btn-outline-light btn-sm rounded-pill px-3">
-          <i class="bi bi-gear me-1"></i> Quản trị Admin
-        </a>
-        {% endif %}
-        <!-- Chuông thông báo cho Admin, Nhân viên và Khách hàng -->
-        <div class="dropdown">
-          <button
-            type="button"
-            class="btn btn-outline-light btn-sm rounded-pill px-3 position-relative"
-            data-bs-toggle="dropdown"
-            aria-expanded="false"
-            onclick="loadNotifications()"
-          >
-            <i class="bi bi-bell-fill"></i>
-            <span
-              id="notifBadge"
-              class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
-              style="font-size: 0.65rem;"
-            >0</span>
+
+        <!-- Thẻ tài khoản + Chuông thông báo -->
+        <div class="p-2 rounded-3 mb-3 d-flex align-items-center justify-content-between gap-2 {% if is_manager %}bg-dark border-secondary{% else %}bg-light border{% endif %}" style="border: 1px solid var(--td-border);">
+          <button type="button" class="btn btn-link p-0 text-start text-decoration-none text-truncate {% if is_manager %}text-white{% else %}text-dark{% endif %}" onclick="openProfileModal()">
+            <div class="fw-semibold small text-truncate"><i class="bi bi-person-circle me-1 text-info"></i>{{ user.username }}</div>
+            <span class="badge bg-info text-dark" style="font-size: 0.68rem;">{{ user.get_role_display }}</span>
           </button>
-          <div class="dropdown-menu dropdown-menu-end shadow-lg border-0 p-0" style="width: 340px; border-radius: 14px; overflow: hidden;">
-            <div class="px-3 py-2 bg-dark text-white d-flex justify-content-between align-items-center">
-              <span class="small fw-bold"><i class="bi bi-bell me-1"></i>Thông báo</span>
-              <button type="button" class="btn btn-link btn-sm text-info text-decoration-none p-0" onclick="markAllNotificationsRead()">
-                Đọc tất cả
-              </button>
-            </div>
-            <div id="notifList" style="max-height: 340px; overflow-y: auto;">
-              <div class="text-center text-muted small py-3">Đang tải...</div>
+
+          <div class="position-relative">
+            <button
+              type="button"
+              id="notifBellBtn"
+              class="btn btn-sm {% if is_manager %}btn-outline-light{% else %}btn-outline-secondary{% endif %} rounded-circle position-relative"
+              onclick="toggleNotificationPanel(event)"
+              title="Thông báo"
+            >
+              <i class="bi bi-bell-fill"></i>
+              <span id="notifBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" style="font-size: 0.6rem;">0</span>
+            </button>
+            <div
+              id="notifPopover"
+              class="shadow-lg border d-none"
+              style="position: fixed; top: 72px; left: 260px; width: 340px; z-index: 2000; border-radius: 14px; overflow: hidden; background-color: var(--td-surface); border-color: var(--td-border) !important;"
+            >
+              <div class="px-3 py-2 bg-dark text-white d-flex justify-content-between align-items-center">
+                <span class="small fw-bold"><i class="bi bi-bell me-1"></i>Thông báo</span>
+                <button type="button" class="btn btn-link btn-sm text-info text-decoration-none p-0" onclick="markAllNotificationsRead()">Đọc tất cả</button>
+              </div>
+              <div id="notifList" style="max-height: 360px; overflow-y: auto;">
+                <div class="text-center text-muted small py-3">Đang tải...</div>
+              </div>
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          class="btn btn-outline-light btn-sm rounded-pill px-3 ms-1"
-          onclick="openProfileModal()"
-        >
-          <i class="bi bi-person-circle me-1"></i> {{ user.username }}
-          <span class="badge bg-info text-dark ms-1">{{ user.get_role_display }}</span>
-        </button>
-        <form method="post" action="{% url 'tickets:logout' %}" class="d-inline ms-1">
+
+        <div class="small text-uppercase fw-bold opacity-50 px-2 mb-2" style="font-size: 0.72rem;">Menu chính</div>
+        <nav class="nav flex-column gap-1 mb-auto" id="sidebarNav">
+          <button type="button" id="navTicketsBtn" data-active-cls="btn-primary" data-idle-cls="{% if is_manager %}btn-outline-light{% else %}btn-outline-primary{% endif %}" class="btn btn-primary btn-sm text-start rounded-3 py-2 px-3 fw-bold" onclick="setActiveSidebarBtn(this); showAdminSection('tickets'); filterAssignedToMe(false)">
+            <i class="bi bi-inbox-fill me-2"></i>Danh sách Ticket
+          </button>
+          {% if is_manager %}
+          <button type="button" id="navAssignedBtn" data-active-cls="btn-light" data-idle-cls="btn-outline-light" class="btn btn-sm btn-outline-light text-start rounded-3 py-2 px-3" onclick="setActiveSidebarBtn(this); showAdminSection('tickets'); filterAssignedToMe(true)">
+            <i class="bi bi-person-check-fill me-2"></i>Được gán cho tôi
+          </button>
+          {% endif %}
+          <button type="button" id="navStatsBtn" data-active-cls="btn-info" data-idle-cls="btn-outline-info" class="btn btn-sm btn-outline-info text-start rounded-3 py-2 px-3" onclick="setActiveSidebarBtn(this); showAdminSection('stats')">
+            <i class="bi bi-bar-chart-fill me-2"></i>Thống kê{% if is_manager %} (Cache){% endif %}
+          </button>
+          {% if is_manager %}
+          <button type="button" id="navUsersBtn" data-active-cls="btn-warning" data-idle-cls="btn-outline-warning" class="btn btn-sm btn-outline-warning text-start rounded-3 py-2 px-3" onclick="setActiveSidebarBtn(this); showAdminSection('users')">
+            <i class="bi bi-people-fill me-2"></i>Phân quyền người dùng
+          </button>
+          {% endif %}
+        </nav>
+
+        <form method="post" action="{% url 'tickets:logout' %}" class="pt-3 border-top {% if is_manager %}border-secondary{% endif %}">
           {% csrf_token %}
-          <button type="submit" class="btn btn-sm btn-outline-warning rounded-pill px-3">
-            <i class="bi bi-box-arrow-right"></i> Thoát
+          <button type="submit" class="btn btn-sm btn-outline-danger w-100 rounded-3 py-2 fw-semibold">
+            <i class="bi bi-box-arrow-right me-1"></i>Đăng xuất
           </button>
         </form>
-      </div>
-    </div>
-  </nav>
+      </aside>
 
-  <main class="container pb-5">
-    <div class="row g-4">
-      <!-- Cột chính: Danh sách Ticket, Tạo mới (Nhân viên / Khách hàng), Gán ticket (Admin) -->
-      <div class="{% if is_manager %}col-lg-8{% else %}col-12{% endif %}">
+      <main class="col-md-9 col-lg-10 py-4 px-md-4 pb-5">
+        <div id="sectionTickets" class="row g-4">
+      <!-- Tổng quan nhanh theo vai trò (Admin, Nhân viên, Khách hàng) -->
+      {% if role_summary %}
+      <div class="col-12">
+        <div class="row g-3">
+          <div class="col-6 col-xl-3">
+            <div class="card panel-card p-3">
+              <div class="small text-muted text-uppercase fw-semibold">Tổng Ticket</div>
+              <h3 class="fw-bold mb-0 mt-1">{{ role_summary.total }}</h3>
+            </div>
+          </div>
+          <div class="col-6 col-xl-3">
+            <div class="card panel-card p-3">
+              <div class="small text-muted text-uppercase fw-semibold">
+                {% if is_manager %}Chưa gán xử lý{% else %}Mới tạo{% endif %}
+              </div>
+              <h3 class="fw-bold text-warning mb-0 mt-1">{{ role_summary.new_or_unassigned }}</h3>
+            </div>
+          </div>
+          <div class="col-6 col-xl-3">
+            <div class="card panel-card p-3">
+              <div class="small text-muted text-uppercase fw-semibold">Đang xử lý</div>
+              <h3 class="fw-bold text-info mb-0 mt-1">{{ role_summary.in_progress }}</h3>
+            </div>
+          </div>
+          <div class="col-6 col-xl-3">
+            <div class="card panel-card p-3">
+              <div class="small text-muted text-uppercase fw-semibold">Đã xử lý / Đóng</div>
+              <h3 class="fw-bold text-success mb-0 mt-1">{{ role_summary.done }}</h3>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Cột chính: Danh sách Ticket mở rộng full chiều ngang -->
+      <div class="col-12">
         <div class="card panel-card mb-3">
           <div class="card-body">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -170,6 +263,18 @@
                   {% endif %}
                 </div>
               </div>
+
+              {% if is_manager %}
+              <button
+                type="button"
+                class="btn btn-success btn-sm rounded-pill px-3"
+                data-bs-toggle="modal"
+                data-bs-target="#exportExcelModal"
+                title="Xuất báo cáo Excel"
+              >
+                <i class="bi bi-file-earmark-excel-fill me-1"></i> Xuất Excel
+              </button>
+              {% endif %}
 
               {% if is_customer %}
               <button
@@ -239,6 +344,7 @@
               hx-indicator="#ticket-search-spinner"
               class="row g-2 align-items-center"
             >
+              <input type="hidden" name="assigned_to_me" id="assignedToMeInput" value="">
               <div class="col-md-5">
                 <div class="input-group input-group-sm">
                   <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
@@ -273,64 +379,223 @@
         </div>
       </div>
 
-      <!-- Cột phải: Xuất báo cáo Excel chạy nền (CHỈ hiển thị cho Admin / Manager, Nhân viên không có) -->
-      {% if is_manager %}
-      <div class="col-lg-4">
-        <div class="card panel-card mb-3">
-          <div class="card-header bg-white border-0 pt-3 pb-0">
-            <h6 class="fw-bold mb-1">
-              <i class="bi bi-file-earmark-excel-fill text-success me-2"></i>Xuất báo cáo Excel (Admin)
-            </h6>
-            <p class="text-muted small mb-0">
-              Chạy nền qua Celery Worker, tự làm mới mỗi 2 giây cho đến khi sẵn sàng tải.
-            </p>
-          </div>
-          <div class="card-body">
-            <form
-              hx-post="{% url 'tickets:export_create' %}"
-              hx-target="#export-list-wrapper"
-              hx-swap="outerHTML"
-              hx-indicator="#export-spinner"
-              class="vstack gap-2"
-            >
-              <div>
-                <label class="form-label small fw-semibold mb-1">Lọc trạng thái</label>
-                <select name="status" class="form-select form-select-sm">
-                  <option value="">Tất cả trạng thái</option>
-                  {% for value, label in status_choices %}
-                    <option value="{{ value }}">{{ label }}</option>
-                  {% endfor %}
-                </select>
-              </div>
-              <div>
-                <label class="form-label small fw-semibold mb-1">Lọc mức ưu tiên</label>
-                <select name="priority" class="form-select form-select-sm">
-                  <option value="">Tất cả mức ưu tiên</option>
-                  {% for value, label in priority_choices %}
-                    <option value="{{ value }}">{{ label }}</option>
-                  {% endfor %}
-                </select>
-              </div>
-              <div>
-                <label class="form-label small fw-semibold mb-1">Lọc danh mục</label>
-                <select name="category" class="form-select form-select-sm">
-                  <option value="">Tất cả danh mục</option>
-                  {% for cat in categories %}
-                    <option value="{{ cat.pk }}">{{ cat.name }}</option>
-                  {% endfor %}
-                </select>
-              </div>
-              <button type="submit" class="btn btn-success btn-sm fw-semibold mt-1">
-                <span id="export-spinner" class="htmx-indicator spinner-border spinner-border-sm me-1"></span>
-                <i class="bi bi-cloud-arrow-down me-1"></i> Xuất Excel (.xlsx)
-              </button>
-            </form>
-          </div>
         </div>
 
-        <div class="card panel-card">
-          <div class="card-header bg-white border-0 pt-3 pb-2 d-flex justify-content-between align-items-center">
-            <h6 class="fw-bold mb-0">Lịch sử xuất gần đây</h6>
+        {% if stats_data %}
+        <!-- Section Thống kê chi tiết cho cả Admin, Nhân viên và Khách hàng -->
+        <div id="sectionStats" class="d-none">
+          <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+            <div>
+              <h4 class="fw-bold mb-1"><i class="bi bi-bar-chart-fill text-info me-2"></i>Thống kê chi tiết</h4>
+              <p class="small text-muted mb-0">
+                {% if is_manager %}Toàn bộ hệ thống (có Redis Cache){% elif user.role == "agent" %}Các ticket được gán cho bạn{% else %}Các ticket bạn đã tạo{% endif %}
+              </p>
+            </div>
+            {% if is_manager %}
+            <span class="badge {% if stats_cache_hit %}bg-success{% else %}bg-secondary{% endif %} rounded-pill px-3 py-2">
+              Cache: {% if stats_cache_hit %}HIT{% else %}MISS{% endif %}
+            </span>
+            {% endif %}
+          </div>
+
+          <div class="row g-3 mb-4">
+            <div class="col-sm-6 col-xl-3">
+              <div class="card panel-card p-3">
+                <div class="small text-muted text-uppercase fw-semibold">Tổng số Ticket</div>
+                <h2 class="fw-bold mt-1 mb-0">{{ stats_data.summary.total }}</h2>
+              </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+              <div class="card panel-card p-3">
+                <div class="small text-muted text-uppercase fw-semibold">{% if is_manager %}Chưa gán xử lý{% else %}Mới tạo{% endif %}</div>
+                <h2 class="fw-bold text-warning mt-1 mb-0">{{ stats_data.summary.unassigned }}</h2>
+              </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+              <div class="card panel-card p-3">
+                <div class="small text-muted text-uppercase fw-semibold">Ưu tiên Cao</div>
+                <h2 class="fw-bold text-danger mt-1 mb-0">{{ stats_data.summary.high_priority }}</h2>
+              </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+              <div class="card panel-card p-3">
+                <div class="small text-muted text-uppercase fw-semibold">Đã giải quyết / Đóng</div>
+                <h2 class="fw-bold text-success mt-1 mb-0">{{ stats_data.summary.resolved_or_closed }}</h2>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-4 mb-4">
+            <div class="col-lg-5">
+              <div class="card panel-card p-3 h-100">
+                <h6 class="fw-bold mb-3">Phân bổ theo trạng thái</h6>
+                <div style="height: 260px;"><canvas id="adminStatusChart"></canvas></div>
+              </div>
+            </div>
+            <div class="col-lg-7">
+              <div class="card panel-card p-3 h-100">
+                <h6 class="fw-bold mb-3">{% if is_manager %}Khối lượng công việc theo nhân viên{% else %}Phân bổ theo mức ưu tiên{% endif %}</h6>
+                <div style="height: 260px;"><canvas id="adminAssigneeChart"></canvas></div>
+              </div>
+            </div>
+          </div>
+
+          {% if stats_data.urgent_tickets %}
+          <div class="card panel-card overflow-hidden">
+            <div class="card-header border-0 pt-3 pb-2">
+              <h6 class="fw-bold mb-0">Ticket cần chú ý (Chưa đóng)</h6>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th class="ps-3">Tiêu đề</th>
+                    <th>Trạng thái</th>
+                    <th>Ưu tiên</th>
+                    <th class="pe-3">Phụ trách</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for t in stats_data.urgent_tickets %}
+                  <tr>
+                    <td class="ps-3 fw-semibold">{{ t.title }}</td>
+                    <td><span class="badge bg-info text-dark">{{ t.get_status_display }}</span></td>
+                    <td><span class="badge bg-secondary">{{ t.get_priority_display }}</span></td>
+                    <td class="pe-3 small">{{ t.assignee.username|default:"Chưa gán" }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {% if is_manager %}
+        <div id="sectionUsers" class="d-none">
+          <div class="mb-3">
+            <h4 class="fw-bold mb-1"><i class="bi bi-people-fill text-warning me-2"></i>Phân quyền người dùng</h4>
+            <p class="small text-muted mb-0">Thay đổi vai trò (Khách hàng / Nhân viên hỗ trợ / Quản lý) và trạng thái hoạt động.</p>
+          </div>
+          <div id="userRoleFeedback" class="mb-3"></div>
+          <div class="card panel-card overflow-hidden">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th class="ps-3">Tên đăng nhập</th>
+                    <th>Email</th>
+                    <th>Vai trò</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end pe-3">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for u in all_users %}
+                  <tr>
+                    <td class="ps-3 fw-semibold">{{ u.username }}</td>
+                    <td class="small">{{ u.email|default:"-" }}</td>
+                    <td>
+                      <select id="roleSelect-{{ u.pk }}" class="form-select form-select-sm" style="width: auto;">
+                        {% for val, label in role_choices %}
+                          <option value="{{ val }}" {% if u.role == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                      </select>
+                    </td>
+                    <td>
+                      <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="activeSwitch-{{ u.pk }}" {% if u.is_active %}checked{% endif %}>
+                        <label class="form-check-label small" for="activeSwitch-{{ u.pk }}">Hoạt động</label>
+                      </div>
+                    </td>
+                    <td class="text-end pe-3">
+                      <button type="button" style="padding:0 20px"class="btn btn-primary btn-sm" onclick="updateUserRole('{{ u.pk }}', '{{ u.username }}')">
+                        <i class="fas fa-save me-1 me-1"></i>Lưu
+                      </button>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Thông báo (không bị ẩn bởi sidebar) -->
+  <div class="modal fade" id="notificationModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <div class="modal-header bg-dark text-white">
+          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-bell-fill text-info me-2"></i>Thông báo</h6>
+          <div class="d-flex align-items-center gap-2 ms-auto">
+            <button type="button" class="btn btn-outline-info btn-sm" onclick="markAllNotificationsRead()">Đọc tất cả</button>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+          </div>
+        </div>
+        <div class="modal-body p-0" id="notifList">
+          <div class="text-center text-muted small py-4">Đang tải...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if is_manager %}
+  <!-- Modal Xuất báo cáo Excel (Admin) -->
+  <div class="modal fade" id="exportExcelModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <div class="modal-header bg-dark text-white">
+          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-file-earmark-excel-fill text-success me-2"></i>Xuất báo cáo Excel</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <form
+            hx-post="{% url 'tickets:export_create' %}"
+            hx-target="#export-list-wrapper"
+            hx-swap="outerHTML"
+            hx-indicator="#export-spinner"
+            class="vstack gap-2 mb-4"
+          >
+            <div>
+              <label class="form-label small fw-semibold mb-1">Lọc trạng thái</label>
+              <select name="status" class="form-select form-select-sm">
+                <option value="">Tất cả trạng thái</option>
+                {% for value, label in status_choices %}
+                  <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="form-label small fw-semibold mb-1">Lọc mức ưu tiên</label>
+              <select name="priority" class="form-select form-select-sm">
+                <option value="">Tất cả mức ưu tiên</option>
+                {% for value, label in priority_choices %}
+                  <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="form-label small fw-semibold mb-1">Lọc danh mục</label>
+              <select name="category" class="form-select form-select-sm">
+                <option value="">Tất cả danh mục</option>
+                {% for cat in categories %}
+                  <option value="{{ cat.pk }}">{{ cat.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <button type="submit" class="btn btn-success btn-sm fw-semibold mt-1">
+              <span id="export-spinner" class="htmx-indicator spinner-border spinner-border-sm me-1"></span>
+              <i class="bi bi-cloud-arrow-down me-1"></i> Xuất Excel (.xlsx)
+            </button>
+          </form>
+
+          <div class="d-flex justify-content-between align-items-center mb-2 pt-2 border-top">
+            <h6 class="fw-bold mb-0 small text-uppercase text-muted">Lịch sử xuất gần đây</h6>
             <button
               type="button"
               class="btn btn-light btn-sm border"
@@ -342,14 +607,12 @@
               <i class="bi bi-arrow-clockwise"></i>
             </button>
           </div>
-          <div class="card-body pt-0">
-            {% include "tickets/partials/export_list.html" %}
-          </div>
+          {% include "tickets/partials/export_list.html" %}
         </div>
       </div>
-      {% endif %}
     </div>
-  </main>
+  </div>
+  {% endif %}
 
   <!-- Modal Chi tiết Ticket + Bình luận 2 phía (Khách hàng vs Nhân viên) & Đính kèm file -->
   <div class="modal fade" id="ticketDetailModal" tabindex="-1" aria-hidden="true">
@@ -997,7 +1260,27 @@
       }
     });
 
-    // 5. Thông báo cho Admin, Nhân viên và Khách hàng
+    // 5. Thông báo nằm ngay bên cạnh icon chuông
+    const notifPopover = document.getElementById("notifPopover");
+    const notifBellBtn = document.getElementById("notifBellBtn");
+
+    window.toggleNotificationPanel = async function (e) {
+      e.stopPropagation();
+      const rect = notifBellBtn.getBoundingClientRect();
+      notifPopover.style.top = `${Math.max(12, rect.top)}px`;
+      notifPopover.style.left = `${rect.right + 12}px`;
+      notifPopover.classList.toggle("d-none");
+      if (!notifPopover.classList.contains("d-none")) {
+        await loadNotifications();
+      }
+    };
+
+    document.addEventListener("click", function (e) {
+      if (notifPopover && !notifPopover.contains(e.target) && !notifBellBtn.contains(e.target)) {
+        notifPopover.classList.add("d-none");
+      }
+    });
+
     async function loadNotifications() {
       const res = await fetch("/api/v1/notifications/");
       if (!res.ok) return;
@@ -1040,6 +1323,7 @@
       });
       await loadNotifications();
       if (ticketId) {
+        notifPopover.classList.add("d-none");
         openTicketDetail(ticketId);
       }
     };
@@ -1054,6 +1338,124 @@
 
     loadNotifications();
     setInterval(loadNotifications, 15000);
+
+    // 6. Active background cho nút sidebar khi click (tô đặc + in đậm đúng màu nút như khi hover)
+    window.setActiveSidebarBtn = function (clickedBtn) {
+      const nav = document.getElementById("sidebarNav");
+      if (!nav) return;
+      nav.querySelectorAll("button").forEach((btn) => {
+        const activeCls = btn.dataset.activeCls;
+        const idleCls = btn.dataset.idleCls;
+        if (activeCls) btn.classList.remove(activeCls);
+        if (idleCls) btn.classList.add(idleCls);
+        btn.classList.remove("fw-bold", "shadow-sm");
+      });
+      const activeCls = clickedBtn.dataset.activeCls;
+      const idleCls = clickedBtn.dataset.idleCls;
+      if (idleCls) clickedBtn.classList.remove(idleCls);
+      if (activeCls) clickedBtn.classList.add(activeCls);
+      clickedBtn.classList.add("fw-bold", "shadow-sm");
+    };
+
+    window.filterAssignedToMe = function (onlyMine) {
+      const input = document.getElementById("assignedToMeInput");
+      if (!input) return;
+      input.value = onlyMine ? "1" : "";
+      htmx.trigger("#ticket-filter-form", "change");
+    };
+
+    let adminChartsRendered = false;
+    window.showAdminSection = function (section) {
+      const ticketsEl = document.getElementById("sectionTickets");
+      const statsEl = document.getElementById("sectionStats");
+      const usersEl = document.getElementById("sectionUsers");
+      if (!ticketsEl) return;
+
+      ticketsEl.classList.toggle("d-none", section !== "tickets");
+      if (statsEl) statsEl.classList.toggle("d-none", section !== "stats");
+      if (usersEl) usersEl.classList.toggle("d-none", section !== "users");
+
+      if (section === "stats" && !adminChartsRendered) {
+        renderAdminCharts();
+        adminChartsRendered = true;
+      }
+    };
+
+    window.updateUserRole = async function (userId, username) {
+      const role = document.getElementById(`roleSelect-${userId}`).value;
+      const isActive = document.getElementById(`activeSwitch-${userId}`).checked;
+      const feedback = document.getElementById("userRoleFeedback");
+      const res = await fetch(`/api/v1/users/${userId}/set-role/`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+        body: JSON.stringify({ role, is_active: isActive }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        feedback.innerHTML = `<div class="alert alert-danger py-2 small">${escapeHtml(data.detail || "Không thể cập nhật phân quyền.")}</div>`;
+        return;
+      }
+      feedback.innerHTML = `<div class="alert alert-success py-2 small">Đã cập nhật quyền cho <strong>${escapeHtml(username)}</strong> (${escapeHtml(data.role_display)}).</div>`;
+    };
   </script>
+  {% if stats_data %}
+  {{ stats_data.status_chart_data|json_script:"admin-status-chart-data" }}
+  {% if is_manager %}
+    {{ stats_data.assignee_chart_data|json_script:"admin-assignee-chart-data" }}
+  {% else %}
+    {{ stats_data.priority_chart_data|json_script:"admin-priority-chart-data" }}
+  {% endif %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script>
+    function renderAdminCharts() {
+      const tickColor = "#475569";
+      const sData = JSON.parse(document.getElementById("admin-status-chart-data").textContent);
+      new Chart(document.getElementById("adminStatusChart"), {
+        type: "doughnut",
+        data: {
+          labels: sData.labels,
+          datasets: [{ data: sData.data, backgroundColor: ["#3b82f6", "#f59e0b", "#10b981", "#64748b"], borderWidth: 0 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { color: tickColor } } } }
+      });
+
+      const assigneeEl = document.getElementById("admin-assignee-chart-data");
+      if (assigneeEl) {
+        const aData = JSON.parse(assigneeEl.textContent);
+        new Chart(document.getElementById("adminAssigneeChart"), {
+          type: "bar",
+          data: {
+            labels: aData.labels,
+            datasets: [
+              { label: "Đang mở", data: aData.open_data, backgroundColor: "#3b82f6" },
+              { label: "Đã đóng", data: aData.closed_data, backgroundColor: "#10b981" }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { x: { ticks: { color: tickColor } }, y: { beginAtZero: true, ticks: { color: tickColor, precision: 0 } } },
+            plugins: { legend: { labels: { color: tickColor } } }
+          }
+        });
+      } else {
+        const pData = JSON.parse(document.getElementById("admin-priority-chart-data").textContent);
+        new Chart(document.getElementById("adminAssigneeChart"), {
+          type: "bar",
+          data: {
+            labels: pData.labels,
+            datasets: [{ label: "Số lượng Ticket", data: pData.data, backgroundColor: ["#64748b", "#f59e0b", "#ef4444"] }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { x: { ticks: { color: tickColor } }, y: { beginAtZero: true, ticks: { color: tickColor, precision: 0 } } },
+            plugins: { legend: { labels: { color: tickColor } } }
+          }
+        });
+      }
+    }
+  </script>
+  {% endif %}
 </body>
 </html>

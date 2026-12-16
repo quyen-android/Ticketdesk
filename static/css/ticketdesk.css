@@ -1,0 +1,98 @@
+:root {
+  --td-font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --td-primary: #2563eb;
+  --td-primary-hover: #1d4ed8;
+  --td-primary-soft: rgba(37, 99, 235, 0.1);
+  --td-bg: #f8fafc;
+  --td-surface: #ffffff;
+  --td-surface-subtle: #f1f5f9;
+  --td-sidebar-bg: #ffffff;
+  --td-border: #e2e8f0;
+  --td-border-hover: #cbd5e1;
+  --td-text: #0f172a;
+  --td-muted: #64748b;
+  --td-radius: 12px;
+  --td-radius-lg: 16px;
+  --td-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --td-shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+}
+
+body[data-theme="dark"] {
+  --td-sidebar-bg: #0f172a;
+}
+
+body {
+  font-family: var(--td-font);
+  background-color: var(--td-bg);
+  color: var(--td-text);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.panel-card,
+.ticket-card,
+.kpi-card {
+  background-color: var(--td-surface);
+  color: var(--td-text);
+  border: 1px solid var(--td-border);
+  border-radius: var(--td-radius);
+  box-shadow: var(--td-shadow);
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.ticket-card:hover {
+  box-shadow: var(--td-shadow-md);
+  border-color: var(--td-border-hover);
+}
+
+.form-control,
+.form-select {
+  background-color: var(--td-surface);
+  color: var(--td-text);
+  border-color: var(--td-border);
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.form-control:focus,
+.form-select:focus {
+  background-color: var(--td-surface);
+  color: var(--td-text);
+  border-color: var(--td-primary);
+  box-shadow: 0 0 0 3px var(--td-primary-soft);
+}
+
+.input-group-text {
+  background-color: var(--td-surface-subtle);
+  color: var(--td-muted);
+  border-color: var(--td-border);
+}
+
+.btn {
+  border-radius: 8px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.btn-primary {
+  background-color: var(--td-primary);
+  border-color: var(--td-primary);
+}
+
+.btn-primary:hover {
+  background-color: var(--td-primary-hover);
+  border-color: var(--td-primary-hover);
+}
+
+.modal-content {
+  background-color: var(--td-surface);
+  color: var(--td-text);
+  border: 1px solid var(--td-border);
+  border-radius: var(--td-radius-lg);
+  box-shadow: var(--td-shadow-md);
+}
+
+.text-muted,
+.text-secondary {
+  color: var(--td-muted) !important;
+}

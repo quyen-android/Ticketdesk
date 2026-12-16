@@ -17,6 +17,7 @@ from .models import (
     TicketAttachment,
     TicketExport,
 )
+from .selectors import invalidate_ticket_statistics
 from .tasks import export_tickets_excel, notify_status_changed
 
 
@@ -28,6 +29,7 @@ class TicketStateError(Exception):
 
 def _notify_status_changed_on_commit(ticket_id: UUID) -> None:
     tid = str(ticket_id)
+    transaction.on_commit(invalidate_ticket_statistics)
     transaction.on_commit(lambda: notify_status_changed.delay(tid))
 
 

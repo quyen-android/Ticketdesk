@@ -16,8 +16,13 @@ from apps.accounts.models import User
 from apps.notifications.services import notify_ticket_created
 
 from .api.v1.attachments.serializers import MAX_ATTACHMENT_SIZE
-from .models import ALLOWED_ATTACHMENT_EXTENSIONS, Attachment, Category, Ticket, TicketExport
-from .selectors import get_ticket_attachments, get_ticket_statistics
+from .models import ALLOWED_ATTACHMENT_EXTENSIONS, Category, Ticket, TicketExport
+from .selectors import (
+    get_personal_ticket_statistics,
+    get_ticket_attachments,
+    get_ticket_statistics,
+    get_ticket_statistics_with_meta,
+)
 from .services import (
     TicketStateError,
     add_ticket_attachment,
@@ -62,12 +67,18 @@ def _filter_tickets(request, qs):
         qs = qs.filter(priority=int(priority_val))
     if query:
         qs = qs.filter(Q(title__icontains=query) | Q(description__icontains=query))
+    if request.GET.get("assigned_to_me") == "1":
+        qs = qs.filter(assignee=request.user)
     return qs
 
 
 def _ticket_context(user: User) -> dict:
     agents = (
-        list(User.objects.filter(role=User.Role.AGENT).order_by("username"))
+        list(
+            User.objects.filter(
+                Q(role__in=[User.Role.AGENT, User.Role.MANAGER]) | Q(is_superuser=True)
+            ).order_by("role", "username")
+        )
         if user.role == User.Role.MANAGER
         else []
     )
@@ -117,26 +128,55 @@ class TicketWorkbenchView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         user = self.request.user
-        page_obj = _paginate_tickets(self.request, _scoped_tickets_qs(user))
+        scoped_qs = _scoped_tickets_qs(user)
+        page_obj = _paginate_tickets(self.request, scoped_qs)
+        role_summary = scoped_qs.aggregate(
+            total=Count("id"),
+            new_or_unassigned=Count(
+                "id",
+                filter=Q(assignee__isnull=True)
+                if user.role == User.Role.MANAGER
+                else Q(status=Ticket.Status.NEW),
+            ),
+            in_progress=Count("id", filter=Q(status=Ticket.Status.IN_PROGRESS)),
+            done=Count(
+                "id",
+                filter=Q(status__in=[Ticket.Status.RESOLVED, Ticket.Status.CLOSED]),
+            ),
+        )
         context.update(_ticket_context(user))
         context.update(_export_list_context(user))
         context.update(
             {
                 "page_obj": page_obj,
                 "tickets": page_obj.object_list,
+                "role_summary": role_summary,
                 "categories": Category.objects.all().order_by("name"),
                 "status_choices": Ticket.Status.choices,
                 "priority_choices": Ticket.Priority.choices,
                 "allowed_extensions": ", ".join(ALLOWED_ATTACHMENT_EXTENSIONS),
             }
         )
+        if user.role == User.Role.MANAGER:
+            stats_data, cache_hit = get_ticket_statistics_with_meta()
+            context.update(
+                {
+                    "stats_data": stats_data,
+                    "stats_cache_hit": cache_hit,
+                    "all_users": User.objects.all().order_by("username"),
+                    "role_choices": User.Role.choices,
+                }
+            )
+        else:
+            context["stats_data"] = get_personal_ticket_statistics(user)
         return context
 
 
 @login_required
 @require_GET
 def ticket_list_partial(request):
-    page_obj = _paginate_tickets(request, _filter_tickets(request, _scoped_tickets_qs(request.user)))
+    qs = _filter_tickets(request, _scoped_tickets_qs(request.user))
+    page_obj = _paginate_tickets(request, qs)
     context = {
         "page_obj": page_obj,
         "tickets": page_obj.object_list,
@@ -206,7 +246,13 @@ def ticket_assign_htmx(request, pk: UUID):
         raise PermissionDenied("Chỉ Manager mới có quyền gán người xử lý.")
 
     agent_id = request.POST.get("agent_id", "").strip()
-    agent = User.objects.filter(pk=agent_id, role=User.Role.AGENT).first() if agent_id else None
+    agent = (
+        User.objects.filter(pk=agent_id)
+        .filter(Q(role__in=[User.Role.AGENT, User.Role.MANAGER]) | Q(is_superuser=True))
+        .first()
+        if agent_id
+        else None
+    )
     if agent is None:
         return _render_ticket_card(request, pk, error="Vui lòng chọn nhân viên hỗ trợ hợp lệ.")
 
