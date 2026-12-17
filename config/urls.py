@@ -2,6 +2,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
+from django.views.generic import RedirectView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 v1_urlpatterns = [
@@ -16,6 +17,7 @@ v1_urlpatterns = [
 ]
 
 urlpatterns = [
+    path("", RedirectView.as_view(pattern_name="tickets:workbench", permanent=False)),
     path("admin/", admin.site.urls),
     path("api/v1/", include(v1_urlpatterns)),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),

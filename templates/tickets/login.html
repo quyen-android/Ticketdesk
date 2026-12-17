@@ -18,7 +18,7 @@
     }
     .login-card {
       width: 100%;
-      max-width: 420px;
+      max-width: 430px;
       background: #ffffff;
       border: 1px solid #e2e8f0;
       border-radius: 16px;
@@ -46,6 +46,12 @@
       <p class="text-muted small mb-0">Hệ thống tiếp nhận &amp; xử lý yêu cầu hỗ trợ</p>
     </div>
 
+    {% if messages %}
+      {% for message in messages %}
+        <div class="alert alert-danger py-2 px-3 small rounded-3">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+
     {% if form.errors %}
       <div class="alert alert-danger py-2 px-3 small rounded-3">
         {% for err in form.non_field_errors %}
@@ -63,7 +69,7 @@
     <form method="post" class="vstack gap-3">
       {% csrf_token %}
       <div>
-        <label class="form-label small fw-semibold" for="id_username">Tên đăng nhập</label>
+        <label class="form-label small fw-semibold" for="id_username">Tên đăng nhập hoặc Email</label>
         <div class="input-group">
           <span class="input-group-text"><i class="bi bi-person"></i></span>
           <input
@@ -71,7 +77,7 @@
             name="username"
             id="id_username"
             class="form-control py-2"
-            placeholder="Nhập tên đăng nhập"
+            placeholder="Nhập tên đăng nhập hoặc email"
             value="{{ form.username.value|default:'' }}"
             autofocus
             required
@@ -79,7 +85,10 @@
         </div>
       </div>
       <div>
-        <label class="form-label small fw-semibold" for="id_password">Mật khẩu</label>
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <label class="form-label small fw-semibold mb-0" for="id_password">Mật khẩu</label>
+          <a href="{% url 'tickets:password_reset' %}" class="small text-decoration-none">Quên mật khẩu?</a>
+        </div>
         <div class="input-group">
           <span class="input-group-text"><i class="bi bi-lock"></i></span>
           <input
@@ -90,6 +99,9 @@
             placeholder="Nhập mật khẩu"
             required
           >
+          <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('id_password', this)" aria-label="Hiện/Ẩn mật khẩu">
+            <i class="bi bi-eye"></i>
+          </button>
         </div>
       </div>
       <input type="hidden" name="next" value="{{ next }}">
@@ -97,6 +109,35 @@
         Đăng nhập
       </button>
     </form>
+
+    <div class="d-flex align-items-center my-3">
+      <hr class="flex-grow-1 m-0">
+      <span class="px-2 small text-muted">hoặc</span>
+      <hr class="flex-grow-1 m-0">
+    </div>
+
+    <a href="{% url 'tickets:google_login' %}" class="btn btn-outline-secondary w-100 py-2 fw-semibold d-flex align-items-center justify-content-center gap-2">
+      <i class="bi bi-google text-danger"></i>
+      <span>Đăng nhập bằng Google</span>
+    </a>
+
+    <div class="text-center mt-4 small text-muted">
+      Chưa có tài khoản?
+      <a href="{% url 'tickets:register' %}" class="fw-semibold text-decoration-none">Đăng ký ngay</a>
+    </div>
   </div>
+  <script>
+    function togglePassword(inputId, btn) {
+      const input = document.getElementById(inputId);
+      const icon = btn.querySelector("i");
+      if (input.type === "password") {
+        input.type = "text";
+        icon.className = "bi bi-eye-slash";
+      } else {
+        input.type = "password";
+        icon.className = "bi bi-eye";
+      }
+    }
+  </script>
 </body>
 </html>
