@@ -170,6 +170,24 @@ MAILERS = {
             "EMAIL_BACKEND",
             "django.core.mail.backends.console.EmailBackend",
         ),
+        **(
+            {
+                "OPTIONS": {
+                    "host": os.getenv("EMAIL_HOST", "smtp.gmail.com"),
+                    "port": int(os.getenv("EMAIL_PORT", "587")),
+                    "username": (
+                        os.getenv("EMAIL_HOST_USER")
+                        or os.getenv("EMAIL_USER")
+                        or os.getenv("DEFAULT_FROM_EMAIL", "")
+                    ),
+                    "password": os.getenv("EMAIL_HOST_PASSWORD", "").replace(" ", ""),
+                    "use_tls": os.getenv("EMAIL_USE_TLS", "True").lower()
+                    in ("true", "1", "yes"),
+                }
+            }
+            if os.getenv("EMAIL_BACKEND", "").endswith("smtp.EmailBackend")
+            else {}
+        ),
     },
 }
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@ticketdesk.local")
