@@ -124,6 +124,9 @@
       <button type="button" class="btn btn-sm btn-outline-warning text-start rounded-3" data-bs-dismiss="offcanvas" onclick="showAdminSection('users')">
         <i class="bi bi-people-fill me-2"></i>Phân quyền người dùng
       </button>
+      <button type="button" class="btn btn-sm btn-outline-light text-start rounded-3" data-bs-dismiss="offcanvas" onclick="showAdminSection('categories')">
+        <i class="bi bi-tags-fill me-2"></i>Quản lý Danh mục
+      </button>
       {% endif %}
       <form method="post" action="{% url 'tickets:logout' %}" class="mt-auto">
         {% csrf_token %}
@@ -196,6 +199,9 @@
           {% if is_manager %}
           <button type="button" id="navUsersBtn" data-active-cls="btn-warning" data-idle-cls="btn-outline-warning" class="btn btn-sm btn-outline-warning text-start rounded-3 py-2 px-3" onclick="setActiveSidebarBtn(this); showAdminSection('users')">
             <i class="bi bi-people-fill me-2"></i>Phân quyền người dùng
+          </button>
+          <button type="button" id="navCategoriesBtn" data-active-cls="btn-light" data-idle-cls="btn-outline-light" class="btn btn-sm btn-outline-light text-start rounded-3 py-2 px-3" onclick="setActiveSidebarBtn(this); showAdminSection('categories')">
+            <i class="bi bi-tags-fill me-2"></i>Quản lý Danh mục
           </button>
           {% endif %}
         </nav>
@@ -345,13 +351,13 @@
               class="row g-2 align-items-center"
             >
               <input type="hidden" name="assigned_to_me" id="assignedToMeInput" value="">
-              <div class="col-md-5">
+              <div class="col-md-4">
                 <div class="input-group input-group-sm">
                   <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
                   <input type="search" name="q" class="form-control" placeholder="Tìm theo tiêu đề hoặc mô tả...">
                 </div>
               </div>
-              <div class="col-md-3">
+              <div class="col-md-2">
                 <select name="status" class="form-select form-select-sm">
                   <option value="">Tất cả trạng thái</option>
                   {% for value, label in status_choices %}
@@ -359,11 +365,19 @@
                   {% endfor %}
                 </select>
               </div>
-              <div class="col-md-3">
+              <div class="col-md-2">
                 <select name="priority" class="form-select form-select-sm">
                   <option value="">Tất cả ưu tiên</option>
                   {% for value, label in priority_choices %}
                     <option value="{{ value }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-3">
+                <select name="category" class="form-select form-select-sm">
+                  <option value="">Tất cả danh mục</option>
+                  {% for cat in categories %}
+                    <option value="{{ cat.pk }}">{{ cat.name }}</option>
                   {% endfor %}
                 </select>
               </div>
@@ -516,6 +530,39 @@
                     </td>
                   </tr>
                   {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section Quản lý Danh mục (Admin) -->
+        <div id="sectionCategories" class="d-none">
+          <div class="mb-3">
+            <h4 class="fw-bold mb-1"><i class="bi bi-tags-fill text-info me-2"></i>Quản lý Danh mục</h4>
+            <p class="small text-muted mb-0">Thêm, đổi tên hoặc xóa danh mục ticket.</p>
+          </div>
+          <div id="categoryFeedback" class="mb-3"></div>
+          <div class="card panel-card p-3 mb-3">
+            <form onsubmit="createCategory(event)" class="d-flex gap-2">
+              <input type="text" id="newCategoryName" class="form-control form-control-sm" placeholder="Nhập tên danh mục mới (tối thiểu 2 ký tự)..." required minlength="2">
+              <button type="submit" class="btn btn-primary btn-sm text-nowrap px-3 fw-semibold">
+                <i class="bi bi-plus-lg me-1"></i>Thêm danh mục
+              </button>
+            </form>
+          </div>
+          <div class="card panel-card overflow-hidden">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th class="ps-3" style="width: 70px;">STT</th>
+                    <th>Tên danh mục</th>
+                    <th class="text-end pe-3">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="categoryTableBody">
+                  <tr><td colspan="3" class="text-center text-muted py-3">Đang tải...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1369,15 +1416,20 @@
       const ticketsEl = document.getElementById("sectionTickets");
       const statsEl = document.getElementById("sectionStats");
       const usersEl = document.getElementById("sectionUsers");
+      const categoriesEl = document.getElementById("sectionCategories");
       if (!ticketsEl) return;
 
       ticketsEl.classList.toggle("d-none", section !== "tickets");
       if (statsEl) statsEl.classList.toggle("d-none", section !== "stats");
       if (usersEl) usersEl.classList.toggle("d-none", section !== "users");
+      if (categoriesEl) categoriesEl.classList.toggle("d-none", section !== "categories");
 
       if (section === "stats" && !adminChartsRendered) {
         renderAdminCharts();
         adminChartsRendered = true;
+      }
+      if (section === "categories") {
+        loadCategories();
       }
     };
 
@@ -1396,6 +1448,96 @@
         return;
       }
       feedback.innerHTML = `<div class="alert alert-success py-2 small">Đã cập nhật quyền cho <strong>${escapeHtml(username)}</strong> (${escapeHtml(data.role_display)}).</div>`;
+    };
+
+    window.loadCategories = async function () {
+      const tbody = document.getElementById("categoryTableBody");
+      if (!tbody) return;
+      tbody.innerHTML = `<tr><td colspan="3" class="text-center text-muted py-3">Đang tải...</td></tr>`;
+      try {
+        const res = await fetch("/api/v1/categories/");
+        if (!res.ok) throw new Error("Không thể tải danh mục.");
+        const categories = await res.json();
+        if (!Array.isArray(categories) || categories.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="3" class="text-center text-muted py-4">Chưa có danh mục nào.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = categories.map((cat, idx) => `
+          <tr>
+            <td class="ps-3 text-muted fw-semibold">${idx + 1}</td>
+            <td class="fw-medium">${escapeHtml(cat.name)}</td>
+            <td class="text-end pe-3">
+              <button type="button" class="btn btn-sm btn-outline-primary me-1" data-id="${cat.id}" data-name="${escapeHtml(cat.name)}" onclick="renameCategory(this.dataset.id, this.dataset.name)">
+                <i class="bi bi-pencil"></i> Sửa
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-danger" data-id="${cat.id}" data-name="${escapeHtml(cat.name)}" onclick="deleteCategory(this.dataset.id, this.dataset.name)">
+                <i class="bi bi-trash"></i> Xóa
+              </button>
+            </td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="3" class="text-center text-danger py-3">${escapeHtml(err.message || "Lỗi tải danh mục.")}</td></tr>`;
+      }
+    };
+
+    window.createCategory = async function (event) {
+      event.preventDefault();
+      const input = document.getElementById("newCategoryName");
+      const feedback = document.getElementById("categoryFeedback");
+      const name = (input?.value || "").trim();
+      if (name.length < 2) return;
+      const res = await fetch("/api/v1/categories/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data.name?.[0] || data.detail || "Không thể thêm danh mục.";
+        feedback.innerHTML = `<div class="alert alert-danger py-2 small">${escapeHtml(msg)}</div>`;
+        return;
+      }
+      input.value = "";
+      feedback.innerHTML = `<div class="alert alert-success py-2 small">Đã thêm danh mục <strong>${escapeHtml(data.name)}</strong>.</div>`;
+      loadCategories();
+    };
+
+    window.renameCategory = async function (catId, currentName) {
+      const nextName = prompt("Nhập tên danh mục mới:", currentName);
+      if (nextName === null) return;
+      const trimmed = nextName.trim();
+      if (trimmed.length < 2 || trimmed === currentName) return;
+      const feedback = document.getElementById("categoryFeedback");
+      const res = await fetch(`/api/v1/categories/${catId}/`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data.name?.[0] || data.detail || "Không thể đổi tên danh mục.";
+        feedback.innerHTML = `<div class="alert alert-danger py-2 small">${escapeHtml(msg)}</div>`;
+        return;
+      }
+      feedback.innerHTML = `<div class="alert alert-success py-2 small">Đã đổi tên thành <strong>${escapeHtml(data.name)}</strong>.</div>`;
+      loadCategories();
+    };
+
+    window.deleteCategory = async function (catId, name) {
+      if (!confirm(`Bạn có chắc muốn xóa danh mục "${name}"?`)) return;
+      const feedback = document.getElementById("categoryFeedback");
+      const res = await fetch(`/api/v1/categories/${catId}/`, {
+        method: "DELETE",
+        headers: { "X-CSRFToken": CSRF_TOKEN },
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        feedback.innerHTML = `<div class="alert alert-danger py-2 small">${escapeHtml(data.detail || "Không thể xóa danh mục.")}</div>`;
+        return;
+      }
+      feedback.innerHTML = `<div class="alert alert-success py-2 small">Đã xóa danh mục <strong>${escapeHtml(name)}</strong>.</div>`;
+      loadCategories();
     };
   </script>
   {% if stats_data %}

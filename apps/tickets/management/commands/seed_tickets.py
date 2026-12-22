@@ -1,5 +1,7 @@
 import random
+
 from django.core.management.base import BaseCommand
+
 from apps.accounts.models import User
 from apps.tickets.models import Category, Comment, Ticket
 
