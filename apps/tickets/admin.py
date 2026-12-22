@@ -4,9 +4,7 @@ from apps.tickets.models import (
     Attachment,
     Category,
     Comment,
-    CommentAttachment,
     Ticket,
-    TicketAttachment,
     TicketExport,
 )
 
@@ -22,6 +20,4 @@ class TicketAdmin(admin.ModelAdmin):
 admin.site.register(Category)
 admin.site.register(Comment)
 admin.site.register(Attachment)
-admin.site.register(TicketAttachment)
-admin.site.register(CommentAttachment)
 admin.site.register(TicketExport)

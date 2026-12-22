@@ -29,7 +29,10 @@ class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         """Đánh dấu 1 thông báo đã đọc."""
         updated = Notification.objects.filter(pk=pk, recipient=request.user).update(is_read=True)
         if not updated:
-            return Response({"detail": "Không tìm thấy thông báo."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "Không tìm thấy thông báo."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         return Response({"status": "ok"})
 
     @action(detail=False, methods=["post"], url_path="read-all")

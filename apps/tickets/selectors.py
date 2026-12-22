@@ -114,7 +114,11 @@ def invalidate_ticket_statistics() -> None:
 
 def get_personal_ticket_statistics(user: User) -> dict:
     """Thống kê chi tiết theo phạm vi ticket của Nhân viên hoặc Khách hàng."""
-    qs = Ticket.objects.filter(assignee=user) if user.role == User.Role.AGENT else Ticket.objects.filter(created_by=user)
+    qs = (
+        Ticket.objects.filter(assignee=user)
+        if user.role == User.Role.AGENT
+        else Ticket.objects.filter(created_by=user)
+    )
     summary = qs.aggregate(
         total=Count("id"),
         unassigned=Count("id", filter=Q(status=Ticket.Status.NEW)),
@@ -128,7 +132,11 @@ def get_personal_ticket_statistics(user: User) -> dict:
     status_labels = dict(Ticket.Status.choices)
     raw_by_status = qs.values("status").annotate(total=Count("id")).order_by("status")
     by_status = [
-        {"status": r["status"], "label": status_labels.get(r["status"], r["status"]), "total": r["total"]}
+        {
+            "status": r["status"],
+            "label": status_labels.get(r["status"], r["status"]),
+            "total": r["total"],
+        }
         for r in raw_by_status
     ]
 

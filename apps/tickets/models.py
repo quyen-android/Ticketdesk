@@ -114,7 +114,7 @@ class Attachment(models.Model):
 class TicketAttachment(models.Model):
     """Bảng nối: tệp đính kèm gắn trực tiếp vào ticket (lúc tạo ticket)."""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pk = models.CompositePrimaryKey("ticket_id", "attachment_id")
     ticket = models.ForeignKey(
         Ticket, on_delete=models.CASCADE, related_name="attachment_links"
     )
@@ -132,7 +132,7 @@ class TicketAttachment(models.Model):
 class CommentAttachment(models.Model):
     """Bảng nối: tệp đính kèm gắn vào một bình luận (hiển thị ngay dưới comment)."""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pk = models.CompositePrimaryKey("comment_id", "attachment_id")
     comment = models.ForeignKey(
         Comment, on_delete=models.CASCADE, related_name="attachment_links"
     )

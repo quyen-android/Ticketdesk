@@ -37,8 +37,8 @@ def _scoped_tickets_qs(user: User):
     qs = (
         Ticket.objects.select_related("category", "created_by", "assignee")
         .annotate(
-            attachment_count=Count("attachment_links", distinct=True)
-            + Count("comments__attachment_links", distinct=True)
+            attachment_count=Count("attachment_links__attachment_id", distinct=True)
+            + Count("comments__attachment_links__attachment_id", distinct=True)
         )
         .order_by("-created_at")
     )
@@ -59,12 +59,15 @@ def _scoped_exports_qs(user: User):
 def _filter_tickets(request, qs):
     status_val = request.GET.get("status", "").strip()
     priority_val = request.GET.get("priority", "").strip()
+    category_val = request.GET.get("category", "").strip()
     query = request.GET.get("q", "").strip()
 
     if status_val in Ticket.Status.values:
         qs = qs.filter(status=status_val)
     if priority_val.isdigit() and int(priority_val) in Ticket.Priority.values:
         qs = qs.filter(priority=int(priority_val))
+    if category_val:
+        qs = qs.filter(category_id=category_val)
     if query:
         qs = qs.filter(Q(title__icontains=query) | Q(description__icontains=query))
     if request.GET.get("assigned_to_me") == "1":
