@@ -28,6 +28,8 @@ COPY --from=builder /opt/venv /opt/venv
 COPY . .
 
 RUN mkdir -p /app/media /app/staticfiles \
+    && sed -i 's/\r$//' /app/scripts/*.sh \
+    && chmod +x /app/scripts/*.sh \
     && SECRET_KEY=build-only-secret-key-at-least-32-chars \
        python manage.py collectstatic --noinput --settings=config.settings.base \
     && chown -R app:app /app
@@ -36,4 +38,4 @@ USER app
 
 EXPOSE 8000
 
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3"]
+CMD ["/app/scripts/start.sh"]

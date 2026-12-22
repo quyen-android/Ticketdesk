@@ -5,6 +5,8 @@ from django.urls import include, path
 from django.views.generic import RedirectView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from config.views import healthz
+
 v1_urlpatterns = [
     path("token/", include("apps.accounts.api.v1.token.urls")),
     path("users/", include("apps.accounts.api.v1.users.urls")),
@@ -18,6 +20,7 @@ v1_urlpatterns = [
 
 urlpatterns = [
     path("", RedirectView.as_view(pattern_name="tickets:workbench", permanent=False)),
+    path("healthz/", healthz, name="healthz"),
     path("admin/", admin.site.urls),
     path("api/v1/", include(v1_urlpatterns)),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),

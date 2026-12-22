@@ -31,7 +31,7 @@
 ### Quản lý Ticket, Trao đổi & File đính kèm (`apps/tickets`)
 - **Vòng đời Ticket**:
   - Chỉ **Khách hàng** được tạo mới ticket (kèm đính kèm nhiều file).
-  - **Quản lý (Admin)** gán ticket cho Nhân viên hoặc **Tự gán cho tôi**, lọc nhanh mục **Được gán cho tôi**.
+  - **Quản lý (Admin)** gán ticket cho Nhân viên hoặc chính mình, lọc nhanh mục **Được gán cho tôi**, và quản lý danh mục ticket.
   - Cập nhật trạng thái an toàn với `@transaction.atomic` + `select_for_update()`: `Mới` → `Đang xử lý` → `Đã xử lý` → `Đã đóng`. Khi Khách hàng phản hồi trên ticket `Đã xử lý`, ticket tự động quay lại `Đang xử lý`.
   - Chặn chỉnh sửa, bình luận và upload file trên ticket đã đóng (`409 Conflict`).
 - **Bình luận & Tệp đính kèm an toàn**:
@@ -151,13 +151,23 @@ docker compose exec web python manage.py createsuperuser
 
 ### Truy cập nhanh
 - **Ứng dụng Web (HTMX Workbench)**: `http://127.0.0.1:8000/` (tự động chuyển sang `/desk/login/` hoặc `/desk/`)
+- **Health Check**: `http://127.0.0.1:8000/healthz/`
 - **Swagger UI (API Docs)**: `http://127.0.0.1:8000/api/v1/docs/`
 - **OpenAPI Schema**: `http://127.0.0.1:8000/api/v1/schema/`
 - **Django Admin**: `http://127.0.0.1:8000/admin/`
 
 ---
 
-## 5. Kiểm thử & Chất lượng code
+## 5. Triển khai Production (Render + Sentry) & Vận hành
+
+- **Render Blueprint**: [render.yaml](render.yaml) (deploy tự động bằng Docker, kiểm tra sức khỏe tại `/healthz/`).
+- **Production Settings + Sentry**: [config/settings/prod.py](config/settings/prod.py) (hỗ trợ `DATABASE_URL`, `RENDER_EXTERNAL_HOSTNAME`, `CSRF_TRUSTED_ORIGINS`, `SECURE_HSTS_SECONDS`, `SENTRY_DSN`).
+- **CI/CD**: [.github/workflows/ci.yml](.github/workflows/ci.yml) tự động chạy `ruff`, `pytest`, đẩy image lên GHCR và trigger `RENDER_DEPLOY_HOOK_URL` khi push lên `main`/`master`.
+- **Backup / Restore & Runbook**: xem chi tiết tại [docs/RUNBOOK.md](docs/RUNBOOK.md), [scripts/backup.sh](scripts/backup.sh), [scripts/restore.sh](scripts/restore.sh).
+
+---
+
+## 6. Kiểm thử & Chất lượng code
 
 ```powershell
 # Kiểm tra cấu hình Django
