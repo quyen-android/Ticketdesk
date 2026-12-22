@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, develop]
+    branches: [main, master, develop]
     tags: ["v*"]
 
 jobs:
@@ -94,3 +94,41 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  deploy-render:
+    needs: build-and-push
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL chưa được cấu hình trong GitHub Secrets -> bỏ qua bước trigger."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+          echo "Đã gửi yêu cầu deploy tới Render."
+
+      - name: Verify production health check
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          APP_HEALTHCHECK_URL: ${{ secrets.APP_HEALTHCHECK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ] || [ -z "$APP_HEALTHCHECK_URL" ]; then
+            echo "Chưa cấu hình APP_HEALTHCHECK_URL -> bỏ qua kiểm tra healthz sau deploy."
+            exit 0
+          fi
+          echo "Chờ Render khởi động bản mới và kiểm tra $APP_HEALTHCHECK_URL ..."
+          for i in $(seq 1 18); do
+            if curl -fsS "$APP_HEALTHCHECK_URL"; then
+              echo ""
+              echo "Health check OK!"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Health check FAIL sau 180 giây."
+          exit 1
